@@ -6,7 +6,7 @@ type PreviewMessage = {
   attachment?: { type: string };
 };
 type Conversation = {
-  id: string; email: string; name: string; status: string; messages: PreviewMessage[];
+  id: string; email: string; name: string; status: string; messages: PreviewMessage[]; unreadCount?: number;
 };
 
 export function clearAdminSupportPreview() {
@@ -17,8 +17,8 @@ export function saveAdminSupportPreview(owner: string, chats: Conversation[]) {
   if (!owner) return;
   try {
     // Keep just recent text for the first paint. Media and full history come from the inbox request.
-    const preview = chats.map(({ id, email, name, status, messages }) => ({
-      id, email, name, status,
+    const preview = chats.map(({ id, email, name, status, messages, unreadCount }) => ({
+      id, email, name, status, unreadCount,
       messages: messages.slice(-12).filter(m => !m.hiddenFor?.includes('admin')).map(m => ({
         id: m.id, role: m.role, at: m.at, read: m.read, delivered: m.delivered, pinned: m.pinned,
         edited: m.edited, deleted: m.deleted,

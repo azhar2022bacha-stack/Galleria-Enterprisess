@@ -140,7 +140,7 @@ export function conversationActivityTime(chat: SupportConversation): number {
   return 0;
 }
 
-export function sortConversations(chats: SupportConversation[]): SupportConversation[] {
+export function sortConversations<T extends SupportConversation>(chats: T[]): T[] {
   return [...chats].sort((a, b) => {
     const diff = conversationActivityTime(b) - conversationActivityTime(a);
     if (diff !== 0) return diff;
@@ -277,7 +277,24 @@ async function ensureDbMigrated(): Promise<boolean> {
     // conversations. A partially populated database must not hide older chats.
     // Every insert is idempotent so concurrent app instances can safely repair it.
     const diskChats = readDiskChats();
+    // The JSON file is also the write-through backup. On a restart, skip rows
+    // already in PostgreSQL before serializing or uploading any attachments.
+    const existing = new Map<string, Set<string>>();
+    if (diskChats.length) {
+      const known = await requireSupportDbQuery<{ email: string; id: string | null }>(
+        `SELECT LOWER(c.seller_email) AS email, m.id FROM support_conversations c
+         LEFT JOIN support_messages m ON m.conversation_id = c.id
+         WHERE LOWER(c.seller_email) = ANY($1::text[])`, [diskChats.map(c => c.email)]
+      );
+      for (const row of known.rows) {
+        if (!existing.has(row.email)) existing.set(row.email, new Set());
+        if (row.id) existing.get(row.email)!.add(row.id);
+      }
+    }
     for (const chat of diskChats) {
+      const known = existing.get(chat.email);
+      const missing = known ? chat.messages.filter(m => !known.has(m.id)) : chat.messages;
+      if (known && !missing.length) continue;
       await requireSupportDbQuery(
         `INSERT INTO support_conversations (id, seller_email, seller_name, status, presence, created_at, updated_at)
          VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)
@@ -335,7 +352,7 @@ async function ensureDbMigrated(): Promise<boolean> {
         batchBytes = 0;
       };
 
-      for (const msg of chat.messages) {
+      for (const msg of missing) {
         const attachmentJson = msg.attachment ? JSON.stringify(msg.attachment) : null;
         const rowBytes = Buffer.byteLength(msg.id) + Buffer.byteLength(msg.text || '') +
           Buffer.byteLength(attachmentJson || '') + Buffer.byteLength(msg.reply || '') + 256;
@@ -400,6 +417,7 @@ async function readChatsFromStore(filterEmail?: string): Promise<SupportConversa
         }>('SELECT id, seller_email, seller_name, status, presence, updated_at FROM support_conversations ORDER BY updated_at DESC');
 
     if (convResult) {
+      let messagesLoaded = true;
       const convIds = convResult.rows.map((r) => r.id);
       const msgsByConv = new Map<string, SupportMessage[]>();
       if (convIds.length > 0) {
@@ -421,7 +439,7 @@ async function readChatsFromStore(filterEmail?: string): Promise<SupportConversa
           `SELECT id, conversation_id, role, text, attachment, reply, edited, deleted, pinned, hidden_for, read, delivered, created_at
            FROM support_messages
            WHERE conversation_id = ANY($1::varchar[])
-           ORDER BY created_at ASC`,
+           ORDER BY created_at ASC, id ASC`,
           [convIds]
         );
         if (msgResult) {
@@ -447,11 +465,11 @@ async function readChatsFromStore(filterEmail?: string): Promise<SupportConversa
         } else {
           // Do not present conversations with missing message history as a
           // successful empty inbox. Fall back to the local backup for this read.
-          chats = null;
+          messagesLoaded = false;
         }
       }
 
-      if (chats !== null) {
+      if (messagesLoaded) {
         chats = convResult.rows.map((row) => {
           const email = normalizeEmail(row.seller_email);
           const enrichedName = sellerNames.get(email);
@@ -487,10 +505,95 @@ async function readChatsFromStore(filterEmail?: string): Promise<SupportConversa
   return sortConversations(chats);
 }
 
-export async function readProfilesFromStore(): Promise<Record<string, string>> {
+type InboxRow = SupportConversation & { unreadCount: number };
+
+function preview(chat: SupportConversation): InboxRow {
+  const visible = chat.messages.filter(message => !message.hiddenFor?.includes('admin'));
+  const last = visible.at(-1);
+  return {
+    ...chat,
+    messages: last ? [{
+      id: last.id, role: last.role, at: last.at, deleted: last.deleted, read: last.read,
+      text: last.deleted ? '' : (last.text || 'Attachment').slice(0, 200),
+    }] : [],
+    unreadCount: visible.filter(m => m.role === 'seller' && !m.deleted && !m.read).length,
+  };
+}
+
+// The list never needs full histories, attachment data or inline profile photos.
+export async function getAdminSupportList() {
+  const profiles: Record<string, string> = {};
+  const photoUrl = (key: string, version: number) =>
+    '/api/support?role=admin&photo=' + encodeURIComponent(key) + '&v=' + version;
+  if (await ensureDbMigrated()) {
+    const result = await dbQuery<{
+      id: string; seller_email: string; seller_name: string; status: string;
+      presence: Record<string, number>; updated_at: Date; unread: number;
+      message_id: string | null; role: SupportRole; snippet: string; deleted: boolean;
+      read: boolean; created_at: Date;
+    }>(`SELECT c.id, c.seller_email, c.seller_name, c.status, c.presence, c.updated_at,
+              last_msg.*, counts.unread
+       FROM support_conversations c
+       LEFT JOIN LATERAL (
+         SELECT m.id AS message_id, m.role, LEFT(m.text, 200) AS snippet, m.deleted, m.read, m.created_at
+         FROM support_messages m
+         WHERE m.conversation_id = c.id AND NOT (m.hidden_for ? 'admin')
+         ORDER BY m.created_at DESC, m.id DESC LIMIT 1
+       ) last_msg ON true
+       CROSS JOIN LATERAL (
+         SELECT COUNT(*)::int AS unread FROM support_messages m
+         WHERE m.conversation_id = c.id AND m.role = 'seller' AND NOT m.read
+           AND NOT m.deleted AND NOT (m.hidden_for ? 'admin')
+       ) counts`);
+    if (result) {
+      const photos = await dbQuery<{ profile_key: string; updated_at: Date }>(
+        'SELECT profile_key, updated_at FROM support_profiles'
+      );
+      for (const row of photos?.rows || []) {
+        profiles[row.profile_key] = photoUrl(row.profile_key, row.updated_at.getTime());
+      }
+      const chats = result.rows.map((row): InboxRow => ({
+        id: row.id, email: normalizeEmail(row.seller_email), name: row.seller_name || row.seller_email,
+        status: row.status === 'closed' ? 'closed' : 'open', presence: row.presence,
+        updatedAt: toIso(row.updated_at), unreadCount: row.unread,
+        messages: row.message_id ? [{
+          id: row.message_id, role: row.role, at: toIso(row.created_at), read: row.read,
+          deleted: row.deleted, text: row.deleted ? '' : row.snippet || 'Attachment',
+        }] : [],
+      }));
+      return { chats: sortConversations(chats), profiles };
+    }
+  }
+  if (fs.existsSync(PROFILES_FILE)) {
+    const version = fs.statSync(PROFILES_FILE).mtimeMs;
+    for (const key of Object.keys(readDiskProfiles())) profiles[key] = photoUrl(key, version);
+  }
+  return { chats: readDiskChats().map(preview), profiles };
+}
+
+export async function getSupportSummary(role: SupportRole, email?: string) {
+  const incomingRole = role === 'admin' ? 'seller' : 'admin';
+  if (await ensureDbMigrated()) {
+    const rows = await dbQuery<{ id: string; read: boolean }>(
+      `SELECT m.id, m.read FROM support_messages m
+       JOIN support_conversations c ON c.id = m.conversation_id
+       WHERE m.role = $1 AND NOT m.deleted AND NOT (m.hidden_for ? $2)
+         AND ($3::text IS NULL OR LOWER(c.seller_email) = $3)`, [incomingRole, role, email || null]
+    );
+    if (rows) return {
+      unreadCount: rows.rows.filter(m => !m.read).length,
+      incomingIds: rows.rows.map(m => m.id),
+    };
+  }
+  const incoming = readDiskChats().filter(c => !email || c.email === email)
+    .flatMap(c => c.messages.filter(m => m.role === incomingRole && !m.deleted && !m.hiddenFor?.includes(role)));
+  return { unreadCount: incoming.filter(m => !m.read).length, incomingIds: incoming.map(m => m.id) };
+}
+
+export async function readProfilesFromStore(keys?: string[]): Promise<Record<string, string>> {
   const dbReady = await ensureDbMigrated();
   if (dbReady) {
-    const res = await dbQuery<{ profile_key: string; photo: string }>('SELECT profile_key, photo FROM support_profiles');
+    const res = await dbQuery<{ profile_key: string; photo: string }>('SELECT profile_key, photo FROM support_profiles WHERE ($1::text[] IS NULL OR profile_key = ANY($1))', [keys || null]);
     if (res) {
       const result: Record<string, string> = {};
       for (const row of res.rows) {
@@ -499,7 +602,8 @@ export async function readProfilesFromStore(): Promise<Record<string, string>> {
       return result;
     }
   }
-  return readDiskProfiles();
+  const disk = readDiskProfiles();
+  return keys ? Object.fromEntries(keys.filter(k => disk[k]).map(k => [k, disk[k]])) : disk;
 }
 
 export async function getSupportInbox(filterEmail?: string): Promise<{
@@ -508,7 +612,7 @@ export async function getSupportInbox(filterEmail?: string): Promise<{
 }> {
   const [chats, profiles] = await Promise.all([
     readChatsFromStore(filterEmail),
-    readProfilesFromStore(),
+    readProfilesFromStore(filterEmail ? ['admin', filterEmail] : undefined),
   ]);
   return { chats, profiles };
 }
@@ -609,11 +713,15 @@ async function persistConversationToStores(chat: SupportConversation, newMessage
         ]
       );
     } else {
-      // Bulk sync read/delivered flags for incoming messages
-      for (const msg of chat.messages) {
+      // Only advance receipts for the messages seen by this request. A message
+      // arriving concurrently must not be marked read before it is displayed.
+      for (const read of [false, true]) {
+        const ids = chat.messages.filter(m => m.delivered && Boolean(m.read) === read).map(m => m.id);
+        if (!ids.length) continue;
         await requireSupportDbQuery(
-          `UPDATE support_messages SET read = $2, delivered = $3 WHERE id = $1 AND conversation_id = $4 AND (read IS DISTINCT FROM $2 OR delivered IS DISTINCT FROM $3)`,
-          [msg.id, Boolean(msg.read), Boolean(msg.delivered), persistedConversationId]
+          `UPDATE support_messages SET delivered = true, read = read OR $2
+           WHERE conversation_id = $1 AND id = ANY($3::varchar[]) AND (NOT delivered OR ($2 AND NOT read))`,
+          [persistedConversationId, read, ids]
         );
       }
     }

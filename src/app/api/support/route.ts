@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server';
 import { getRequestAdmin } from '@/lib/adminSession';
 import { getRequestSellerEmail } from '@/lib/sellerSession';
-import { getSupportInbox, handleSupportAction, normalizeEmail, updateSupportProfile } from '@/lib/supportServer';
+import { getAdminSupportList, getSupportSummary, readProfilesFromStore, getSupportInbox, handleSupportAction, normalizeEmail, updateSupportProfile } from '@/lib/supportServer';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(req: Request) {
   try {
+    const headers = { 'Cache-Control': 'no-store, private', 'X-Support-Inbox': 'split-v1' };
     const q = new URL(req.url).searchParams;
     const requestedRole = q.get('role');
     const rawEmail = q.get('email');
@@ -22,11 +23,11 @@ export async function GET(req: Request) {
       const sessionSellerEmail = getRequestSellerEmail(req, { allowSuspended: true });
       const admin = sessionSellerEmail ? null : await getRequestAdmin(req);
       if (!sessionSellerEmail && !admin) {
-        return NextResponse.json({ error: 'Seller sign-in is required.' }, { status: 401 });
+        return NextResponse.json({ error: 'Seller sign-in is required.' }, { status: 401, headers });
       }
       if (sessionSellerEmail) {
         if (requestedEmail && sessionSellerEmail !== requestedEmail) {
-          return NextResponse.json({ error: 'You can only access your own support conversation.' }, { status: 403 });
+          return NextResponse.json({ error: 'You can only access your own support conversation.' }, { status: 403, headers });
         }
         viewerRole = 'seller';
         filterEmail = sessionSellerEmail;
@@ -37,35 +38,34 @@ export async function GET(req: Request) {
     } else {
       const admin = await getRequestAdmin(req);
       if (!admin) {
-        return NextResponse.json({ error: 'Admin sign-in is required.' }, { status: 401 });
+        return NextResponse.json({ error: 'Admin sign-in is required.' }, { status: 401, headers });
       }
       viewerRole = 'admin';
       filterEmail = requestedEmail || undefined;
     }
 
-    const { chats, profiles } = await getSupportInbox(filterEmail);
-
     if (q.get('summary') === '1') {
-      const incoming = chats.flatMap((chat) =>
-        (Array.isArray(chat.messages) ? chat.messages : []).filter(
-          (message) =>
-            message.role !== viewerRole &&
-            !message.deleted &&
-            !message.hiddenFor?.includes(viewerRole)
-        )
-      );
-      return NextResponse.json(
-        {
-          unreadCount: incoming.filter((message) => !message.read).length,
-          incomingIds: incoming.map((message) => message.id).filter(Boolean),
-        },
-        { headers: { 'Cache-Control': 'no-store, private' } }
-      );
+      return NextResponse.json(await getSupportSummary(viewerRole, filterEmail), { headers });
+    }
+    if (viewerRole === 'admin' && !filterEmail) {
+      const key = q.get('photo');
+      if (key) {
+        const photo = (await readProfilesFromStore([key]))[key];
+        const match = typeof photo === 'string' && /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(photo);
+        if (!match) return new Response(null, { status: 404, headers });
+        return new Response(new Uint8Array(Buffer.from(match[2], 'base64')), {
+          headers: { ...headers, 'Content-Type': match[1], 'X-Content-Type-Options': 'nosniff' },
+        });
+      }
+      if (q.get('view') === 'inbox') {
+        return NextResponse.json(await getAdminSupportList(), { headers });
+      }
     }
 
+    const { chats, profiles } = await getSupportInbox(filterEmail);
     return NextResponse.json(
       { chats, profiles, ...(filterEmail && viewerRole === 'seller' ? { sellerEmail: filterEmail } : {}) },
-      { headers: { 'Cache-Control': 'no-store, private' } }
+      { headers }
     );
   } catch (error: any) {
     console.error('Support GET failed:', error);
@@ -121,7 +121,7 @@ export async function POST(req: Request) {
       messageId: typeof b.messageId === 'string' ? b.messageId : undefined,
     });
 
-    return NextResponse.json({ chat: result.chat });
+    return NextResponse.json(b.action === 'heartbeat' ? { success: true } : { chat: result.chat });
   } catch (e: any) {
     return NextResponse.json({ error: e?.message || 'Unable to save message.' }, { status: 400 });
   }

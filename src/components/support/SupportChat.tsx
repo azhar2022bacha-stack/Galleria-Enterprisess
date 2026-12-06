@@ -11,7 +11,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Send, Loader2, Paperclip, Mic, Square, Smile, Search, MessageCircle, X, RotateCw, Maximize2, Minimize2, UserRound, ArrowLeft, ChevronLeft, ChevronRight, Reply, ZoomIn, ZoomOut, ChevronDown, Pin, Download, Trash2, Pause, Play } from 'lucide-react';
 type Attachment = { url: string; name: string; type: string };
 type Message = { id: string; role: string; text: string; at: string; edited?: boolean; deleted?: boolean; pinned?: boolean; hiddenFor?: string[]; read?: boolean; delivered?: boolean; attachment?: Attachment; reply?: string };
-type Chat = { id: string; email: string; name: string; status: string; presence?: Record<string,number>; messages: Message[]; updatedAt?: string };
+type Chat = { id: string; email: string; name: string; status: string; presence?: Record<string,number>; messages: Message[]; unreadCount?: number; updatedAt?: string };
+function unreadMessages(chat: Chat) {
+  return chat.unreadCount ?? chat.messages.filter(m => m.role === 'seller' && !m.read && !m.deleted && !m.hiddenFor?.includes('admin')).length;
+}
 let activeSupportAudio: HTMLAudioElement | null = null;
 
 function VoicePlayer({ url, id, photo, name }: { url: string; id: string; photo?: string; name: string }) {
@@ -31,10 +34,12 @@ export function SupportChat({ admin = false, previewOwner = '' }: { admin?: bool
  const [profileDraft,setProfileDraft] = useState<string | null>(null);
  const [profiles,setProfiles] = useState<Record<string,string>>({}); const [profileMenu,setProfileMenu] = useState(false); const profileInput=useRef<HTMLInputElement>(null);
  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+ const [mounted, setMounted] = useState(false);
+ useEffect(() => { setMounted(true); }, []);
  const [fullScreen, setFullScreen] = useState(true);
  const layoutRef = useRef<HTMLDivElement>(null);
  useEffect(() => {
-   if (!fullScreen) return;
+   if (!mounted || !fullScreen) return;
    const sidebar = document.querySelector(admin ? '[data-admin-sidebar]' : '[data-seller-sidebar]');
    const viewport = window.visualViewport;
    const update = () => {
@@ -61,7 +66,7 @@ export function SupportChat({ admin = false, previewOwner = '' }: { admin?: bool
      viewport?.removeEventListener('resize', update);
      viewport?.removeEventListener('scroll', update);
    };
- }, [admin, fullScreen]);
+ }, [admin, fullScreen, mounted]);
  const [identity, setIdentity] = useState({ email: '', name: '' });
  const [initialChats] = useState(() => admin ? readAdminSupportPreview(previewOwner) : undefined);
  const [chats,setChats] = useState<Chat[]>(initialChats || []);
@@ -87,8 +92,8 @@ export function SupportChat({ admin = false, previewOwner = '' }: { admin?: bool
  const [inboxLoaded, setInboxLoaded] = useState(initialChats !== undefined);
  const [inboxError, setInboxError] = useState('');
  const restoreConversation = useRef(true);
- const [showingPreview, setShowingPreview] = useState(initialChats !== undefined);
  const latestInboxRequest = useRef(0);
+ const inboxController = useRef<AbortController | null>(null);
  useEffect(() => {
    if (!admin) {
      try {
@@ -103,10 +108,12 @@ export function SupportChat({ admin = false, previewOwner = '' }: { admin?: bool
  async function refresh() {
    if (!admin && !identity.email) return;
    const request = ++latestInboxRequest.current;
+   inboxController.current?.abort();
    const controller = new AbortController();
+   inboxController.current = controller;
    const timeout = window.setTimeout(() => controller.abort(), 15_000);
    try {
-     const query = admin ? '?summary=0' : '?email=' + encodeURIComponent(identity.email);
+     const query = admin ? '?role=admin&view=inbox' : '?role=seller&email=' + encodeURIComponent(identity.email);
      const res = await fetch('/api/support' + query, { cache: 'no-store', signal: controller.signal });
      if (admin && request === latestInboxRequest.current && (res.status === 401 || res.status === 403)) {
        clearAdminSupportPreview();
@@ -117,13 +124,12 @@ export function SupportChat({ admin = false, previewOwner = '' }: { admin?: bool
      }
      if (!res.ok) throw new Error();
      const data = await res.json();
-     if (admin && request !== latestInboxRequest.current) return;
+     if (request !== latestInboxRequest.current) return;
      if (!Array.isArray(data.chats)) throw new Error();
      const loaded: Chat[] = data.chats;
      setChats(loaded);
      setProfiles(data.profiles || {});
      if (admin) {
-       setShowingPreview(false);
        saveAdminSupportPreview(previewOwner, loaded);
        setInboxLoaded(true);
        setInboxError('');
@@ -136,12 +142,11 @@ export function SupportChat({ admin = false, previewOwner = '' }: { admin?: bool
        }
      }
    } catch (error) {
+     if (request !== latestInboxRequest.current) return;
      if (admin) {
-       if (request === latestInboxRequest.current) {
          setInboxError(error instanceof Error && error.name === 'AbortError'
            ? 'Support conversations took too long to load. Please retry.'
            : 'Could not load support conversations. Please retry.');
-       }
      } else setError('Unable to connect. Your draft is preserved.');
    } finally {
      window.clearTimeout(timeout);
@@ -167,6 +172,7 @@ export function SupportChat({ admin = false, previewOwner = '' }: { admin?: bool
    return () => {
      active = false;
      latestInboxRequest.current++;
+     inboxController.current?.abort();
      clearInterval(timer);
      window.removeEventListener('focus', refreshWhenVisible);
      document.removeEventListener('visibilitychange', refreshWhenVisible);
@@ -174,7 +180,57 @@ export function SupportChat({ admin = false, previewOwner = '' }: { admin?: bool
  }, [admin, identity.email]);
 
  useEffect(()=>{if(!voiceMenu)return;const close=(e:MouseEvent)=>{if(!(e.target as HTMLElement).closest('[data-attachment-menu]'))setVoiceMenu(null);};const key=(e:KeyboardEvent)=>{if(e.key==='Escape')setVoiceMenu(null);};document.addEventListener('click',close);document.addEventListener('keydown',key);return()=>{document.removeEventListener('click',close);document.removeEventListener('keydown',key);};},[voiceMenu]);
- const chat=chats.find(c=>c.email===selected); const messages=chat?.messages || [];
+ // Keep the list independent of the selected thread. A late response for a
+ // previous selection must never overwrite the conversation on screen.
+ const [detail, setDetail] = useState<Chat | null>(null);
+ const [detailError, setDetailError] = useState('');
+ const [detailRetry, setDetailRetry] = useState(0);
+ useEffect(() => {
+   setDetailError('');
+   if (!admin || !selected) {
+     setDetail(null);
+     return;
+   }
+   const controller = new AbortController();
+   let active = true;
+   const timer = window.setTimeout(() => controller.abort(), 15_000);
+   const query = new URLSearchParams({ role: 'admin', email: selected });
+   void (async () => {
+     try {
+       const res = await fetch('/api/support?' + query, { cache: 'no-store', signal: controller.signal });
+       if (!active) return;
+       if (res.status === 401 || res.status === 403) {
+         clearAdminSupportPreview();
+         setSelected('');
+         setChats([]);
+         setProfiles({});
+         setInboxError('Sign in again to view support conversations.');
+         return;
+       }
+       if (!res.ok) throw new Error();
+       const data = await res.json();
+       if (!active) return;
+       const loaded = data.chats?.find((c: Chat) => c.email === selected);
+       if (!loaded || !Array.isArray(loaded.messages)) throw new Error();
+       setDetail(loaded);
+     } catch {
+       if (active) setDetailError('Could not load this conversation.');
+     } finally {
+       window.clearTimeout(timer);
+     }
+   })();
+   return () => {
+     active = false;
+     controller.abort();
+     window.clearTimeout(timer);
+   };
+ }, [admin, selected, chats, detailRetry]);
+
+ const summary = chats.find(c => c.email === selected);
+ const chat = admin && detail?.email === selected ? detail : summary;
+ const showingPreview = admin && chat !== detail;
+ const messages = chat?.messages || [];
+
  const lastSellerSeen = chat?.presence?.seller || 0;
  const sellerOnline = lastSellerSeen > 0 && Date.now()-lastSellerSeen < 45000;
  function lastSeenLabel(timestamp:number) {
@@ -239,7 +295,7 @@ export function SupportChat({ admin = false, previewOwner = '' }: { admin?: bool
    })();
  },[admin,identity.email,selected]);
  useEffect(()=>{
- if (!selected) return;
+ if (!selected || showingPreview) return;
  let requestInFlight = false;
  const heartbeat = async () => {
    if (requestInFlight || document.visibilityState !== 'visible' || !document.hasFocus()) return;
@@ -259,7 +315,7 @@ export function SupportChat({ admin = false, previewOwner = '' }: { admin?: bool
  void heartbeat(); const timer = setInterval(() => void heartbeat(), 15_000);
  window.addEventListener('focus', heartbeat); document.addEventListener('visibilitychange', heartbeat);
  return () => { clearInterval(timer); window.removeEventListener('focus', heartbeat); document.removeEventListener('visibilitychange', heartbeat); };
- },[selected,role]);
+ },[selected,role,showingPreview]);
  async function send() {
    if (sendInFlight.current || busy || (!text.trim() && !attachment) || recording) return;
    sendInFlight.current = true;
@@ -307,6 +363,8 @@ export function SupportChat({ admin = false, previewOwner = '' }: { admin?: bool
  useEffect(()=>()=>stopVisualization(),[]);
  async function record() { try { if(recording){finishRecording();return;} if(!navigator.mediaDevices || !window.MediaRecorder) throw new Error('Voice recording requires a supported browser and microphone access.'); discardRecording.current=false;sendRecording.current=false;setRecordSeconds(0);setPaused(false);const media=await navigator.mediaDevices.getUserMedia({audio:true});stream.current=media;const rec=new MediaRecorder(media);recorder.current=rec;const chunks:BlobPart[]=[];rec.ondataavailable=e=>chunks.push(e.data);rec.onstop=()=>{stopVisualization();media.getTracks().forEach(t=>t.stop()); if(discardRecording.current)return; const file=new File(chunks,'voice-message.webm',{type:rec.mimeType.split(';')[0]}); if(sendRecording.current){const reader=new FileReader();reader.onload=async()=>{setBusy(true);try{await action('send',{text:'',attachment:{url:String(reader.result),type:file.type,name:file.name}});}catch(e:any){setError(e.message);setAttachment({url:String(reader.result),type:file.type,name:file.name});}finally{setBusy(false);}};reader.readAsDataURL(file);}else loadFile(file);};rec.start();setRecording(true);try{startVisualization(media);}catch{setError('Live waveform is unavailable in this browser. Audio is still recording.');}setTimeout(()=>{if(rec.state!=='inactive'){rec.stop();setRecording(false);setPaused(false);}},60000); }catch(e:any){setError(e.message);} }
  async function rotateImage() { if(!attachment?.type.startsWith('image/'))return; const image=new Image();image.onload=()=>{const canvas=document.createElement('canvas');canvas.width=image.height;canvas.height=image.width;const ctx=canvas.getContext('2d')!;ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(Math.PI/2);ctx.drawImage(image,-image.width/2,-image.height/2);setAttachment({...attachment,url:canvas.toDataURL('image/jpeg',0.85),type:'image/jpeg'});};image.src=attachment.url; }
+ // The portal and the session preview are browser-only. Keep the initial render identical during hydration.
+ if (!mounted) return null;
  const chatLayout = <div key={fullScreen ? "fullscreen" : "inline"} ref={layoutRef} className={fullScreen ? "support-chat-desktop-scale support-chat-fullscreen fixed inset-0 z-50 bg-white flex flex-col" : "support-chat-desktop-scale relative flex flex-col h-[calc(100dvh-100px)] min-h-[400px]"}>
 
  <input ref={profileInput} hidden type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;if(f.size>2*1024*1024){setError('Choose a profile photo smaller than 2 MB.');return;}const r=new FileReader();r.onload=()=>setProfileDraft(String(r.result));r.readAsDataURL(f);}}/>
@@ -334,11 +392,13 @@ export function SupportChat({ admin = false, previewOwner = '' }: { admin?: bool
  </div>}
 
  <div className={`flex flex-1 min-h-0 overflow-hidden bg-white`}>
- {admin&&<aside className={`w-full md:w-64 lg:w-72 border-r flex-col shrink-0 ${selected ? 'hidden md:flex' : 'flex'}`}><div className="p-3 border-b"><button type="button" onClick={()=>setProfileMenu(true)} className="flex items-center gap-2 mb-3 text-xs text-emerald-700">{profiles.admin?<img src={profiles.admin} alt="Your profile" className="w-8 h-8 rounded-full object-cover"/>:<span className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center">S</span>}Your profile photo</button><div className="flex gap-2 items-center"><Search size={16}/><input aria-label="Search conversations" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search sellers" className="w-full min-w-0 text-sm outline-none"/></div></div><div className="overflow-y-auto flex-1">{chats.filter(c=>(c.name+c.email).toLowerCase().includes(search.toLowerCase())).map(c=><button key={c.id} onClick={()=>{sessionStorage.setItem('admin_support_selected_chat',c.email);setSelected(c.email);setText('');setEditing(null);setReply('');setAttachment(null);}} className={`text-left p-4 w-full border-b ${selected===c.email?'bg-emerald-50':'hover:bg-gray-50'}`}><div className="font-semibold truncate text-sm flex gap-2 items-center">{profiles[c.email]&&<img src={profiles[c.email]} alt="" className="w-8 h-8 rounded-full object-cover"/>}{c.name}</div><div className="text-xs text-gray-400 truncate">{c.email}</div><p className="text-xs text-gray-500 truncate mt-1">{c.messages.at(-1)?.deleted?'Message deleted':c.messages.at(-1)?.text||'Attachment'}</p><span className="text-[10px] text-emerald-700">{c.status} {c.messages.filter(m=>m.role==='seller'&&!m.read&&!m.deleted&&!m.hiddenFor?.includes('admin')).length>0&&<span className="inline-flex items-center justify-center ml-2 min-w-[22px] h-5 rounded-full bg-blue-600 text-white text-[10px] font-bold px-1.5">{c.messages.filter(m=>m.role==='seller'&&!m.read&&!m.deleted&&!m.hiddenFor?.includes('admin')).length}</span>}</span></button>)}{inboxError && <p role="alert" className="p-4 text-xs text-amber-800">{inboxError} <button type="button" className="underline" onClick={() => void refresh()}>Retry</button></p>}
+ {admin&&<aside className={`w-full md:w-64 lg:w-72 border-r flex-col shrink-0 ${selected ? 'hidden md:flex' : 'flex'}`}><div className="p-3 border-b"><button type="button" onClick={()=>setProfileMenu(true)} className="flex items-center gap-2 mb-3 text-xs text-emerald-700">{profiles.admin?<img src={profiles.admin} alt="Your profile" className="w-8 h-8 rounded-full object-cover"/>:<span className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center">S</span>}Your profile photo</button><div className="flex gap-2 items-center"><Search size={16}/><input aria-label="Search conversations" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search sellers" className="w-full min-w-0 text-sm outline-none"/></div></div><div className="overflow-y-auto flex-1">{chats.filter(c=>(c.name+c.email).toLowerCase().includes(search.toLowerCase())).map(c=><button key={c.id} onClick={()=>{restoreConversation.current=false;try{sessionStorage.setItem('admin_support_selected_chat',c.email);}catch{}setSelected(c.email);setText('');setEditing(null);setReply('');setAttachment(null);}} className={`text-left p-4 w-full border-b ${selected===c.email?'bg-emerald-50':'hover:bg-gray-50'}`}><div className="font-semibold truncate text-sm flex gap-2 items-center">{profiles[c.email]&&<img loading="lazy" src={profiles[c.email]} alt="" className="w-8 h-8 rounded-full object-cover"/>}{c.name}</div><div className="text-xs text-gray-400 truncate">{c.email}</div><p className="text-xs text-gray-500 truncate mt-1">{c.messages.at(-1)?.deleted?'Message deleted':c.messages.at(-1)?.text||(c.messages.length?'Attachment':'No visible messages')}</p><span className="text-[10px] text-emerald-700">{c.status} {unreadMessages(c)>0&&<span className="inline-flex items-center justify-center ml-2 min-w-[22px] h-5 rounded-full bg-blue-600 text-white text-[10px] font-bold px-1.5">{unreadMessages(c)}</span>}</span></button>)}{inboxError && <p role="alert" className="p-4 text-xs text-amber-800">{inboxError} <button type="button" className="underline" onClick={() => void refresh()}>Retry</button></p>}
  {!inboxError && !inboxLoaded && <p role="status" className="p-4 text-xs text-gray-500">Loading conversations…</p>}
  {!inboxError && inboxLoaded && !chats.length && <p className="p-4 text-xs text-gray-500">No support conversations yet.</p>}</div></aside>}
  <main className={`flex-col flex-1 min-w-0 ${admin && !selected ? 'hidden md:flex' : 'flex'}`}>{!selected?<div className="flex-1 flex flex-col items-center justify-center text-gray-400 gap-3"><MessageCircle size={48}/><p>{admin?'Select a conversation':'Sign in to your seller account to chat.'}</p></div>:<><div className="p-2 sm:p-3 border-b flex flex-wrap items-center gap-3 bg-white">{!admin&&<button type="button" aria-label="Your profile settings" title="Your profile photo" onClick={()=>setProfileMenu(true)} className="ml-auto order-last inline-flex items-center gap-2 px-3 py-2 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-800 shadow-sm hover:bg-emerald-100 hover:border-emerald-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"><span className="flex items-center justify-center w-7 h-7 rounded-full bg-emerald-600 text-white"><UserRound size={16}/></span><span className="text-xs font-semibold">Profile</span></button>}<button type="button" onClick={()=>setFullScreen(value => !value)} aria-label={fullScreen ? 'Exit full screen' : 'Open full screen'} className="ml-auto order-last p-2 rounded-lg text-gray-500 hover:bg-gray-100">{fullScreen ? <Minimize2 size={18}/> : <Maximize2 size={18}/>}</button>{admin && <button type="button" aria-label="Back to conversations" onClick={()=>{sessionStorage.removeItem('admin_support_selected_chat');setSelected('');}} className="md:hidden p-1"><ArrowLeft size={20}/></button>}<div className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold overflow-hidden">{profiles[admin?selected:'admin']?<img src={profiles[admin?selected:'admin']} alt={admin?chat?.name:'Support'} className="w-full h-full object-cover"/>:admin?(chat?.name||'S')[0]:'S'}</div><div className="flex-1"><h2 className="font-bold text-sm">{admin?chat?.name||selected:'Support team'}</h2><p className={`text-xs ${!admin||sellerOnline?'text-emerald-600':'text-gray-500'}`}>{!admin?'Online':sellerOnline?'Online':lastSeenLabel(lastSellerSeen)}</p></div>{admin&&chat&&<button className="text-xs text-emerald-700 border rounded-lg p-2" onClick={()=>action('status').catch(e=>setError(e.message))}>{chat.status==='closed'?'Reopen':'Resolve'}</button>}<input aria-label="Search messages" className="border rounded-lg p-2 text-xs w-32" placeholder="Search messages" value={messageSearch} onChange={e=>setMessageSearch(e.target.value)}/></div>
- <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-3 bg-[#efeae2]" style={{backgroundImage:'radial-gradient(#d6d1c7 0.7px, transparent 0.7px)',backgroundSize:'18px 18px'}}>{!messages.length&&<p className="bg-white/80 rounded-lg p-3 text-xs text-gray-500 text-center">Start a conversation. Send a message, photo or voice note.</p>}{messages.filter(m=>!m.hiddenFor?.includes(role) && (!messageSearch||m.text.toLowerCase().includes(messageSearch.toLowerCase()))).map(m=><div key={m.id} className={`flex items-end gap-2 ${m.role===role?'justify-end':'justify-start'}`}><article className={`relative group max-w-[85%] sm:max-w-[75%] rounded-lg px-2.5 py-1.5 shadow-sm text-[13px] ${m.role===role?'bg-[#d9fdd3]':'bg-white'}`}>{m.attachment && !m.deleted && <div data-attachment-menu className="absolute right-1 top-1 z-10">
+ <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-3 bg-[#efeae2]" style={{backgroundImage:'radial-gradient(#d6d1c7 0.7px, transparent 0.7px)',backgroundSize:'18px 18px'}}>{detailError && <p role="alert" className="bg-white p-3 text-xs text-amber-800">{detailError} <button type="button" className="underline" onClick={() => setDetailRetry(n => n + 1)}>Retry</button></p>}
+ {showingPreview && !detailError && <p role="status" className="bg-white p-3 text-xs text-gray-500">Loading messages…</p>}
+ {!showingPreview&&!messages.length&&<p className="bg-white/80 rounded-lg p-3 text-xs text-gray-500 text-center">Start a conversation. Send a message, photo or voice note.</p>}{messages.filter(m=>!m.hiddenFor?.includes(role) && (!messageSearch||m.text.toLowerCase().includes(messageSearch.toLowerCase()))).map(m=><div key={m.id} className={`flex items-end gap-2 ${m.role===role?'justify-end':'justify-start'}`}><article className={`relative group max-w-[85%] sm:max-w-[75%] rounded-lg px-2.5 py-1.5 shadow-sm text-[13px] ${m.role===role?'bg-[#d9fdd3]':'bg-white'}`}>{m.attachment && !m.deleted && <div data-attachment-menu className="absolute right-1 top-1 z-10">
  <button aria-label="Attachment options" aria-expanded={voiceMenu===m.id} onClick={()=>setVoiceMenu(voiceMenu===m.id?null:m.id)} className="p-1 rounded hover:bg-black/5 text-gray-500"><ChevronDown size={14}/></button>
  {voiceMenu===m.id && <div className="absolute right-0 top-7 w-40 rounded-lg bg-white border shadow-lg py-1 text-xs">
  <button className="w-full text-left px-3 py-2 hover:bg-gray-50" onClick={()=>{setReply(m.text || (m.attachment?.type.startsWith('image/') ? 'Photo' : 'Voice message'));setVoiceMenu(null);}}>Reply</button><button className="w-full text-left px-3 py-2 hover:bg-gray-50 flex gap-2" onClick={()=>{action('pin',{messageId:m.id}).catch(e=>setError(e.message));setVoiceMenu(null);}}><Pin size={14}/>{m.pinned?'Unpin':'Pin'}</button>

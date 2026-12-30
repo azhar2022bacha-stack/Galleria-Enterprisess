@@ -104,6 +104,10 @@ export async function POST(req: Request) {
       email = normalizedSessionEmail;
     }
 
+    if (role !== 'admin' && (b.action === 'delete' || b.action === 'deleteForMe')) {
+      return NextResponse.json({ error: 'Only support admins can delete messages.' }, { status: 403 });
+    }
+
     if (b.action === 'profile') {
       const key = role === 'admin' ? 'admin' : email;
       await updateSupportProfile(key, b.photo || null);
@@ -117,6 +121,7 @@ export async function POST(req: Request) {
       name: typeof b.name === 'string' ? b.name : undefined,
       text: typeof b.text === 'string' ? b.text : undefined,
       attachment: b.attachment ?? null,
+      replyTo: typeof b.replyTo === 'string' ? b.replyTo : undefined,
       reply: typeof b.reply === 'string' ? b.reply : undefined,
       messageId: typeof b.messageId === 'string' ? b.messageId : undefined,
     });

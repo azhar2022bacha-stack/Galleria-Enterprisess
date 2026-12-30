@@ -113,6 +113,46 @@ async function run() {
     const recovered = await (await get(thread)).json();
     assert.deepEqual(recovered.chats[0].messages.map(m => m.text), ['Seller message', 'Admin response', 'Offline send']);
     console.log('File fallback and database recovery passed.');
+
+    const firstId = recovered.chats[0].messages[0].id;
+    const adminId = recovered.chats[0].messages.find(m => m.text === 'Admin response').id;
+    const postStatus = async (cookie, data) => (await POST(new Request('http://localhost/api/support', {
+      method: 'POST', headers: { cookie }, body: JSON.stringify(data),
+    }))).status;
+    for (const messageId of [firstId, adminId]) {
+      for (const action of ['delete', 'deleteForMe']) {
+        assert.equal(await postStatus(seller, { email, role: 'seller', action, messageId }), 403);
+      }
+    }
+    assert.equal(await postStatus(seller, { email, role: 'admin', action: 'delete', messageId: firstId }), 401);
+    const quote = await post(seller, { role: 'seller', action: 'send', text: 'Reply survives', replyTo: adminId });
+    assert.equal(quote.chat.messages.at(-1).reply, 'Admin response');
+    const noteStore = require(path.join(root, 'src/lib/sellerNotificationsServer.ts'));
+    const hasNotice = () => noteStore.getSellerNotificationsServer(email).some(n => n.dedupeKey === 'support-message:' + adminId);
+    assert.ok(hasNotice());
+    await post(admin, { email: second, role: 'admin', action: 'delete', messageId: adminId });
+    assert.ok((await (await get(thread)).json()).chats[0].messages.some(m => m.id === adminId));
+    await post(admin, { email, role: 'admin', action: 'delete', messageId: adminId });
+    await post(admin, { email, role: 'admin', action: 'delete', messageId: adminId });
+    assert.equal(hasNotice(), false);
+    const attachment = { url: 'data:image/png;base64,AAAA', type: 'image/png', name: 'removal-test.png' };
+    const withFile = await post(seller, { role: 'seller', action: 'send', text: 'File caption', attachment });
+    const imageId = withFile.chat.messages.at(-1).id;
+    db.isDbConnected = async () => false;
+    await post(admin, { email, role: 'admin', action: 'delete', messageId: imageId });
+    await post(seller, { role: 'seller', action: 'send', text: 'After offline deletion' });
+    assert.ok(!fs.readFileSync('src/data/support_chats.json', 'utf8').includes('removal-test.png'));
+    db.isDbConnected = connected;
+    await post(admin, { email, role: 'admin', action: 'delete', messageId: firstId });
+    for (const [query, cookie] of [[thread, admin], ['role=seller', seller]]) {
+      const messages = (await (await get(query, cookie)).json()).chats[0].messages;
+      assert.ok(messages.every(m => ![adminId, firstId, imageId].includes(m.id)));
+      assert.equal(messages.find(m => m.text === 'Reply survives').reply, undefined);
+      assert.ok(messages.some(m => m.text === 'After offline deletion'));
+    }
+    assert.equal((await pool.query('SELECT id FROM support_messages WHERE id = ANY($1::varchar[])', [[firstId, adminId, imageId]])).rowCount, 0);
+    assert.equal((await (await get('role=seller', other)).json()).chats[0].messages.length, 102);
+    console.log('Admin removal, seller permissions, replies, notifications, attachments and outage recovery passed.');
   } finally {
     await db.getPool().end();
     process.chdir(root);

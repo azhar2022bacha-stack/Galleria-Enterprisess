@@ -103,6 +103,12 @@ export function createSellerNotificationServer(
   return notification;
 }
 
+export function removeSupportMessageNotification(email: string, id: string): void {
+  const notifications = readNotifications();
+  const remaining = notifications.filter(item => item.sellerEmail !== email || item.dedupeKey !== 'support-message:' + id);
+  if (remaining.length !== notifications.length) writeNotifications(remaining);
+}
+
 export function markSellerNotificationReadServer(
   email: string,
   notificationId?: string

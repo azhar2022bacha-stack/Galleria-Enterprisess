@@ -304,8 +304,7 @@ function describeApiAction(pathname: string, method: string, body: unknown): Pic
     const target = String(data.name || data.email || 'seller');
     const messageId = String(data.messageId || '');
     if (action === 'send') {
-      const preview = String(data.text || '').trim().slice(0, 180);
-      return { actionText: `Sent a support message to ${target}`, details: preview ? `Message preview: ${preview}${String(data.text || '').length > 180 ? '…' : ''}` : 'Sent an attachment in the support conversation.', category: 'Other', targetId: String(data.email || '') };
+      return { actionText: `Sent a support message to ${target}`, details: 'Sent a support message.', category: 'Other', targetId: String(data.email || '') };
     }
     if (action === 'status') return { actionText: `Changed the support case for ${target}`, details: 'Changed the case between open and resolved.', category: 'Other', targetId: String(data.email || '') };
     if (action === 'pin') return { actionText: `Pinned or unpinned a support message for ${target}`, details: `Message ID: ${messageId}`, category: 'Other', targetId: messageId };

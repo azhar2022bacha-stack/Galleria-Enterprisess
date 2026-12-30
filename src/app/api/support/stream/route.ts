@@ -39,7 +39,6 @@ export async function GET(req: Request) {
         try {
           controller.enqueue(encoder.encode(`event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`));
         } catch {
-          closed = true;
           cleanup?.();
         }
       };

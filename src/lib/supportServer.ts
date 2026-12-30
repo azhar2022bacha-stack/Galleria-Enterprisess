@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import { dbQuery, isDbConnected } from '@/lib/db';
-import { createSellerNotificationServer } from '@/lib/sellerNotificationsServer';
+import { createSellerNotificationServer, removeSupportMessageNotification } from '@/lib/sellerNotificationsServer';
 import { emitSupportEvent } from '@/lib/supportEvents';
 import type { QueryResultRow } from 'pg';
 
@@ -27,6 +27,7 @@ export interface SupportMessage {
   delivered?: boolean;
   attachment?: SupportAttachment;
   reply?: string;
+  replyTo?: string;
 }
 
 export interface SupportConversation {
@@ -36,6 +37,7 @@ export interface SupportConversation {
   status: 'open' | 'closed';
   presence?: Record<string, number>;
   messages: SupportMessage[];
+  pendingRemovals?: { id: string; quoteIds: string[] }[];
   updatedAt?: string;
 }
 
@@ -108,6 +110,7 @@ function normalizeMessage(raw: any): SupportMessage | null {
     text: typeof raw.text === 'string' ? raw.text : '',
     at: toIso(raw.at),
   };
+  if (typeof raw.replyTo === 'string') msg.replyTo = raw.replyTo;
   if (raw.edited) msg.edited = true;
   if (raw.deleted) msg.deleted = true;
   if (raw.pinned) msg.pinned = true;
@@ -167,11 +170,12 @@ function normalizeConversation(raw: any): SupportConversation | null {
     status: raw.status === 'closed' ? 'closed' : 'open',
     presence: raw.presence && typeof raw.presence === 'object' ? { ...raw.presence } : {},
     messages,
+    ...(Array.isArray(raw.pendingRemovals) && raw.pendingRemovals.length ? { pendingRemovals: raw.pendingRemovals } : {}),
     ...(updatedAt ? { updatedAt } : {}),
   };
 }
 
-function readDiskChats(): SupportConversation[] {
+function readDiskChats(strict = false): SupportConversation[] {
   try {
     if (!fs.existsSync(CHATS_FILE)) return [];
     const content = fs.readFileSync(CHATS_FILE, 'utf8').replace(/^\uFEFF/, '').trim();
@@ -184,6 +188,7 @@ function readDiskChats(): SupportConversation[] {
         .filter((c: SupportConversation | null): c is SupportConversation => Boolean(c))
     );
   } catch (err) {
+    if (strict) throw err;
     console.error('Failed to read support_chats.json:', err);
     return [];
   }
@@ -292,6 +297,10 @@ async function ensureDbMigrated(): Promise<boolean> {
       }
     }
     for (const chat of diskChats) {
+      for (const removal of chat.pendingRemovals || []) {
+        await purgeDatabaseMessage(chat.email, removal.id, removal.quoteIds);
+        removeSupportMessageNotification(chat.email, removal.id);
+      }
       const known = existing.get(chat.email);
       const missing = known ? chat.messages.filter(m => !known.has(m.id)) : chat.messages;
       if (known && !missing.length) continue;
@@ -338,12 +347,13 @@ async function ensureDbMigrated(): Promise<boolean> {
             JSON.stringify(msg.hiddenFor || []),
             Boolean(msg.read),
             Boolean(msg.delivered),
-            toIso(msg.at)
+            toIso(msg.at),
+            msg.replyTo || null
           );
-          return `($${start}, $${start + 1}, $${start + 2}, $${start + 3}, $${start + 4}::jsonb, $${start + 5}, $${start + 6}, $${start + 7}, $${start + 8}, $${start + 9}::jsonb, $${start + 10}, $${start + 11}, $${start + 12})`;
+          return `($${start}, $${start + 1}, $${start + 2}, $${start + 3}, $${start + 4}::jsonb, $${start + 5}, $${start + 6}, $${start + 7}, $${start + 8}, $${start + 9}::jsonb, $${start + 10}, $${start + 11}, $${start + 12}, $${start + 13})`;
         });
         await requireSupportDbQuery(
-          `INSERT INTO support_messages (id, conversation_id, role, text, attachment, reply, edited, deleted, pinned, hidden_for, read, delivered, created_at)
+          `INSERT INTO support_messages (id, conversation_id, role, text, attachment, reply, edited, deleted, pinned, hidden_for, read, delivered, created_at, reply_to)
            VALUES ${rows.join(', ')}
            ON CONFLICT (id) DO NOTHING`,
           params
@@ -428,6 +438,7 @@ async function readChatsFromStore(filterEmail?: string): Promise<SupportConversa
           text: string;
           attachment: SupportAttachment | null;
           reply: string | null;
+          reply_to: string | null;
           edited: boolean;
           deleted: boolean;
           pinned: boolean;
@@ -436,7 +447,7 @@ async function readChatsFromStore(filterEmail?: string): Promise<SupportConversa
           delivered: boolean;
           created_at: Date | string;
         }>(
-          `SELECT id, conversation_id, role, text, attachment, reply, edited, deleted, pinned, hidden_for, read, delivered, created_at
+          `SELECT id, conversation_id, role, text, attachment, reply, reply_to, edited, deleted, pinned, hidden_for, read, delivered, created_at
            FROM support_messages
            WHERE conversation_id = ANY($1::varchar[])
            ORDER BY created_at ASC, id ASC`,
@@ -456,6 +467,7 @@ async function readChatsFromStore(filterEmail?: string): Promise<SupportConversa
               ...(row.read ? { read: true } : {}),
               ...(row.delivered ? { delivered: true } : {}),
               ...(row.attachment ? { attachment: row.attachment } : {}),
+              ...(row.reply_to ? { replyTo: row.reply_to } : {}),
               ...(row.reply ? { reply: row.reply } : {}),
             };
             const list = msgsByConv.get(row.conversation_id) || [];
@@ -491,7 +503,7 @@ async function readChatsFromStore(filterEmail?: string): Promise<SupportConversa
   }
 
   if (chats === null) {
-    const disk = readDiskChats();
+    const disk = readDiskChats().map(({ pendingRemovals, ...chat }) => chat);
     chats = normalizedTarget ? disk.filter((c) => c.email === normalizedTarget) : disk;
   }
 
@@ -677,8 +689,8 @@ async function persistConversationToStores(chat: SupportConversation, newMessage
 
     if (newMessage) {
       await requireSupportDbQuery(
-        `INSERT INTO support_messages (id, conversation_id, role, text, attachment, reply, edited, deleted, pinned, hidden_for, read, delivered, created_at)
-         VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10::jsonb, $11, $12, $13)
+        `INSERT INTO support_messages (id, conversation_id, role, text, attachment, reply, edited, deleted, pinned, hidden_for, read, delivered, created_at, reply_to)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14)
          ON CONFLICT (id) DO NOTHING`,
         [
           newMessage.id,
@@ -694,6 +706,7 @@ async function persistConversationToStores(chat: SupportConversation, newMessage
           Boolean(newMessage.read),
           Boolean(newMessage.delivered),
           newMessage.at,
+          newMessage.replyTo || null,
         ]
       );
     } else if (updatedMessage) {
@@ -732,10 +745,60 @@ async function persistConversationToStores(chat: SupportConversation, newMessage
   // Keep JSON backup in sync atomically
   const diskChats = readDiskChats();
   const idx = diskChats.findIndex((c) => c.email === chat.email);
-  if (idx >= 0) diskChats[idx] = chat;
+  if (idx >= 0) {
+    const pendingRemovals = diskChats[idx].pendingRemovals;
+    diskChats[idx] = !dbReady && pendingRemovals?.length ? { ...chat, pendingRemovals } : chat;
+  }
   else diskChats.push(chat);
   writeDiskChats(sortConversations(diskChats));
   if (!dbReady) markSupportDbNeedsMigration();
+}
+
+async function purgeDatabaseMessage(email: string, id: string, quoteIds: string[]) {
+  await requireSupportDbQuery(
+    `WITH target AS (SELECT id FROM support_conversations WHERE LOWER(seller_email) = $1),
+       cleared AS (UPDATE support_messages SET reply = NULL, reply_to = NULL
+         WHERE conversation_id IN (SELECT id FROM target) AND id <> $2 AND (id = ANY($3::varchar[]) OR reply_to = $2))
+       DELETE FROM support_messages WHERE conversation_id IN (SELECT id FROM target) AND id = $2`,
+    [email, id, quoteIds]
+  );
+}
+
+async function removeMessage(chat: SupportConversation, id: string) {
+  const target = chat.messages.find(message => message.id === id);
+  if (!target) return;
+  const dbReady = await ensureDbMigrated();
+  // Older replies contain a text excerpt without the original message ID.
+  const excerpt = target.text.slice(0, 500);
+  const quoteIds = chat.messages.filter(message => message.replyTo === id ||
+    (!message.replyTo && excerpt && message.reply === excerpt && message.at >= target.at)).map(message => message.id);
+  const quoted = new Set(quoteIds);
+  const removeFrom = (thread: SupportConversation) => {
+    thread.messages = thread.messages.filter(message => message.id !== id);
+    for (const message of thread.messages) {
+      if (message.replyTo === id || quoted.has(message.id)) {
+        delete message.reply;
+        delete message.replyTo;
+      }
+    }
+  };
+  removeFrom(chat);
+  const disk = readDiskChats(true);
+  let backup = disk.find(thread => thread.email === chat.email);
+  if (!backup) { backup = { ...chat }; disk.push(backup); }
+  removeFrom(backup);
+  // Commit the content-free removal record with the file change. A restart or a
+  // database outage can then replay the same deletion without restoring content.
+  backup.pendingRemovals = [...(backup.pendingRemovals || []), { id, quoteIds }];
+  writeDiskChats(disk);
+  try {
+    removeSupportMessageNotification(chat.email, id);
+    if (dbReady) await purgeDatabaseMessage(chat.email, id, quoteIds);
+    else markSupportDbNeedsMigration();
+  } catch (error) {
+    markSupportDbNeedsMigration();
+    throw error;
+  }
 }
 
 export async function handleSupportAction(params: {
@@ -747,16 +810,28 @@ export async function handleSupportAction(params: {
   attachment?: SupportAttachment | null;
   reply?: string;
   messageId?: string;
+  replyTo?: string;
 }): Promise<{ chat: SupportConversation | null }> {
   const email = normalizeEmail(params.email);
   const role = params.role;
   const action = String(params.action || '');
 
+  if (action === 'deleteForMe' || (action === 'delete' && role !== 'admin')) {
+    throw new Error('Only support admins can delete messages for everyone.');
+  }
   return await withSupportLock(async () => {
     const sellerNames = await getSellerDirectoryMap();
     const existingList = await readChatsFromStore(email);
     let chat = existingList[0] || null;
 
+    if (action === 'delete') {
+      if (!params.messageId) throw new Error('Choose a message to delete.');
+      if (chat) {
+        await removeMessage(chat, params.messageId);
+        emitSupportEvent({ type: 'chat-updated', email, reason: 'delete' });
+      }
+      return { chat };
+    }
     const preferredName = (() => {
       const provided = String(params.name || '').trim().slice(0, 120);
       const fromDirectory = sellerNames.get(email);
@@ -845,6 +920,8 @@ export async function handleSupportAction(params: {
 
       const otherRole = role === 'admin' ? 'seller' : 'admin';
       const createdAt = new Date().toISOString();
+      const quoted = params.replyTo ? chat.messages.find(message => message.id === params.replyTo && !message.deleted) :
+        chat.messages.find(message => !message.deleted && message.text && message.text.slice(0, 500) === params.reply?.slice(0, 500));
       const message: SupportMessage = {
         id: randomUUID(),
         role,
@@ -852,7 +929,7 @@ export async function handleSupportAction(params: {
         at: createdAt,
         delivered: now - (chat.presence?.[otherRole] || 0) < 20000,
         ...(attachment ? { attachment } : {}),
-        ...(params.reply ? { reply: String(params.reply).slice(0, 500) } : {}),
+        ...(quoted ? { replyTo: quoted.id, reply: quoted.text.slice(0, 500) || 'Attachment' } : {}),
       };
       chat.messages.push(message);
       chat.status = 'open';
@@ -880,24 +957,13 @@ export async function handleSupportAction(params: {
       if (!m || m.deleted) throw new Error('Message not found.');
       m.pinned = !m.pinned;
       updatedMessage = m;
-    } else if (action === 'deleteForMe') {
-      const m = chat.messages.find((msg) => msg.id === params.messageId);
-      if (!m) throw new Error('Message not found.');
-      m.hiddenFor = Array.from(new Set([...(m.hiddenFor || []), role]));
-      updatedMessage = m;
-    } else if (action === 'edit' || action === 'delete') {
-      const m = chat.messages.find((msg) => msg.id === params.messageId);
+    } else if (action === 'edit') {
+      const m = chat.messages.find(msg => msg.id === params.messageId);
       if (!m || m.role !== role || m.deleted) throw new Error('You can only change your own messages.');
-      if (action === 'delete') {
-        m.deleted = true;
-        m.text = '';
-        delete m.attachment;
-      } else {
-        const text = String(params.text || '').trim().slice(0, 4000);
-        if (!text) throw new Error('Message cannot be empty.');
-        m.text = text;
-        m.edited = true;
-      }
+      const text = String(params.text || '').trim().slice(0, 4000);
+      if (!text) throw new Error('Message cannot be empty.');
+      m.text = text;
+      m.edited = true;
       updatedMessage = m;
     } else if (action === 'status' && role === 'admin') {
       chat.status = chat.status === 'closed' ? 'open' : 'closed';
@@ -929,13 +995,11 @@ export async function handleSupportAction(params: {
     }
     if (sellerNotification) {
       const notification = sellerNotification;
-      setImmediate(() => {
-        try {
-          createSellerNotificationServer(notification);
-        } catch (notificationError) {
-          console.error('Unable to create support notification:', notificationError);
-        }
-      });
+      try {
+        createSellerNotificationServer(notification);
+      } catch (notificationError) {
+        console.error('Unable to create support notification:', notificationError);
+      }
     }
 
     return { chat };

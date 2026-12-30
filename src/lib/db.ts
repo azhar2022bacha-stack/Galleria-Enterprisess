@@ -345,6 +345,8 @@ async function initializeDb(): Promise<boolean> {
           created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
 
+        ALTER TABLE support_messages ADD COLUMN IF NOT EXISTS reply_to VARCHAR(100);
+
         CREATE INDEX IF NOT EXISTS idx_support_messages_conv_created ON support_messages(conversation_id, created_at ASC);
 
         CREATE TABLE IF NOT EXISTS support_profiles (

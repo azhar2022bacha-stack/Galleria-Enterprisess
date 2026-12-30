@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { portalRead } from '@/lib/portalRead';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Edit3, ImagePlus, LoaderCircle, Package, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import type { StoreCategoryData } from '@/data/storeCategories';
 import type { RetailListing } from '@/lib/retailListings';
@@ -57,7 +58,11 @@ function productToForm(product: RetailListing, categories: StoreCategoryData[]):
 
 export function AdminProductUpdateView({ notify }: { notify?: (message: string) => void }) {
   const [categories, setCategories] = useState<StoreCategoryData[]>([]);
-  const [listings, setListings] = useState<RetailListing[]>([]);
+  const [pageListings, setListings] = useState<RetailListing[]>([]);
+  const [total, setTotal] = useState(0);
+  const [filteredCount, setFilteredCount] = useState(0);
+  const [adminCatalogCount, setAdminCatalogCount] = useState(0);
+  const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -78,24 +83,49 @@ export function AdminProductUpdateView({ notify }: { notify?: (message: string) 
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [revision, setRevision] = useState(0);
 
-  const loadListings = useCallback(async () => {
+  const loadListings = () => setRefresh(value => value + 1);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
     setLoading(true);
     setError('');
-    try {
-      const response = await fetch('/api/retail-listings?scope=admin', { cache: 'no-store' });
-      const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.error || 'Unable to load catalog products.');
-      setListings(Array.isArray(result.listings) ? result.listings : []);
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Unable to load catalog products.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    const timer = window.setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({
+          scope: 'admin', view: 'page', page: String(page), query, category: categoryFilter, subcategory: subcategoryFilter,
+        });
+        const response = await portalRead('/api/retail-listings?' + params, { signal: controller.signal });
+        const result = await response.json();
+        if (!response.ok || !result.success) throw new Error(result.error || 'Unable to load catalog products.');
+        if (!active) return;
+        setListings(result.listings);
+        setTotal(result.total);
+        setFilteredCount(result.filteredCount);
+        setAdminCatalogCount(result.adminCatalogCount);
+        setPage(result.page);
+      } catch (loadError) {
+        if (active) {
+          setListings([]);
+          setError(controller.signal.aborted ? 'The catalog request timed out. Please refresh.' : loadError instanceof Error ? loadError.message : 'Unable to load catalog products.');
+        }
+      } finally {
+        window.clearTimeout(timeout);
+        if (active) setLoading(false);
+      }
+    }, query ? 200 : 0);
+    return () => {
+      active = false;
+      controller.abort();
+      window.clearTimeout(timeout);
+      window.clearTimeout(timer);
+    };
+  }, [query, categoryFilter, subcategoryFilter, page, revision, refresh]);
 
   const loadCategories = useCallback(async () => {
     try {
-      const response = await fetch('/api/store-categories', { cache: 'no-store' });
+      const response = await portalRead('/api/store-categories');
       const result = await response.json();
       if (!response.ok || !result.success || !Array.isArray(result.categories)) throw new Error(result.error || 'Unable to load store categories.');
       setCategories(result.categories as StoreCategoryData[]);
@@ -104,7 +134,7 @@ export function AdminProductUpdateView({ notify }: { notify?: (message: string) 
     }
   }, []);
 
-  useEffect(() => { void loadListings(); void loadCategories(); }, [loadListings, loadCategories]);
+  useEffect(() => { void loadCategories(); }, [loadCategories]);
 
   useEffect(() => {
     if (!selectedImageFile) {
@@ -116,20 +146,7 @@ export function AdminProductUpdateView({ notify }: { notify?: (message: string) 
     return () => URL.revokeObjectURL(previewUrl);
   }, [selectedImageFile]);
 
-  const filteredListings = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    return listings.filter((listing) => {
-      const current = listing.pendingChanges ? { ...listing, ...listing.pendingChanges } : listing;
-      if (categoryFilter !== 'all' && current.categorySlug !== categoryFilter) return false;
-      if (subcategoryFilter !== 'all' && current.subcategorySlug !== subcategoryFilter) return false;
-      if (!normalized) return true;
-      return [current.title, current.sku, current.upc || '', current.category, current.subcategory || '', current.brand || current.sellerName, current.model || '']
-        .some((value) => value.toLowerCase().includes(normalized));
-    });
-  }, [listings, query, categoryFilter, subcategoryFilter]);
-  const pageCount = Math.max(1, Math.ceil(filteredListings.length / PAGE_SIZE));
-  const pageListings = filteredListings.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const adminCatalogCount = listings.filter(isAdminCatalogProduct).length;
+  const pageCount = Math.max(1, Math.ceil(filteredCount / PAGE_SIZE));
   const selectablePageIds = pageListings.filter(isAdminCatalogProduct).map((listing) => listing.id);
   const allPageProductsSelected = selectablePageIds.length > 0 && selectablePageIds.every((id) => selectedProductIds.has(id));
   const filterCategory = categories.find((item) => item.slug === categoryFilter);
@@ -196,13 +213,7 @@ export function AdminProductUpdateView({ notify }: { notify?: (message: string) 
       setSelectedImageFile(null);
       if (imageInputRef.current) imageInputRef.current.value = '';
       setRevision((current) => current + 1);
-      if (Array.isArray(result.products)) {
-        const savedProducts = result.products as RetailListing[];
-        const savedIds = new Set(savedProducts.map((product) => product.id));
-        setListings((current) => [...savedProducts, ...current.filter((product) => !savedIds.has(product.id))]);
-      } else {
-        void loadListings();
-      }
+      if (!editingId) setPage(1);
       notify?.(editingId ? 'Product updated and published.' : 'Product added and published.');
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Unable to save this product.');
@@ -261,15 +272,8 @@ export function AdminProductUpdateView({ notify }: { notify?: (message: string) 
       });
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || 'Unable to delete the selected products.');
-      const deletedIds = new Set<string>(Array.isArray(result.deletedIds) ? result.deletedIds : pendingDeletion.ids);
-      setListings((current) => current.filter((listing) => !deletedIds.has(listing.id)));
       setSelectedProductIds(new Set());
-      setRevision((current) => current + 1);
-      setPage((current) => {
-        const removedFromResults = filteredListings.filter((listing) => deletedIds.has(listing.id)).length;
-        const remaining = Math.max(0, filteredListings.length - removedFromResults);
-        return Math.min(current, Math.max(1, Math.ceil(remaining / PAGE_SIZE)));
-      });
+      setRevision(current => current + 1);
       setPendingDeletion(null);
       notify?.(`${result.deletedCount || 0} product${result.deletedCount === 1 ? '' : 's'} permanently deleted.`);
     } catch (deleteFailure) {
@@ -320,7 +324,7 @@ export function AdminProductUpdateView({ notify }: { notify?: (message: string) 
             <h1 className="font-serif text-3xl sm:text-4xl">Product Update</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">Add or edit products individually, or import a validated CSV. Published products appear in their selected storefront category.</p>
           </div>
-          <div className="rounded-xl border border-white/10 bg-white/[0.06] px-5 py-3"><div className="text-2xl font-bold">{listings.length}</div><div className="text-[10px] text-slate-300">catalog listings</div></div>
+          <div className="rounded-xl border border-white/10 bg-white/[0.06] px-5 py-3"><div className="text-2xl font-bold">{total}</div><div className="text-[10px] text-slate-300">catalog listings</div></div>
         </div>
       </header>
 
@@ -345,7 +349,7 @@ export function AdminProductUpdateView({ notify }: { notify?: (message: string) 
           <div className="px-6 py-14 text-center"><Package className="mx-auto h-9 w-9 text-slate-300" /><p className="mt-3 text-sm font-semibold text-slate-700">{query || categoryFilter !== 'all' ? 'No matching products' : 'No catalog products yet'}</p><p className="mt-1 text-xs text-slate-400">Add a product here or import a catalog CSV. New admin products are published to the selected category.</p><button type="button" onClick={startCreating} className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#14263d] px-4 py-2.5 text-xs font-bold text-white"><Plus className="h-3.5 w-3.5" />Add first product</button></div>
         ) : (
           <>
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-2.5 text-[10px] text-slate-500 sm:px-6"><span>{filteredListings.length} result{filteredListings.length === 1 ? '' : 's'}</span><span>{categoryFilter === 'all' ? 'All store categories' : `${filterCategory?.name}${subcategoryFilter !== 'all' ? ` · ${filterCategory?.subcategories.find((item) => item.slug === subcategoryFilter)?.name || ''}` : ''}`}</span></div>
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-2.5 text-[10px] text-slate-500 sm:px-6"><span>{filteredCount} result{filteredCount === 1 ? '' : 's'}</span><span>{categoryFilter === 'all' ? 'All store categories' : `${filterCategory?.name}${subcategoryFilter !== 'all' ? ` · ${filterCategory?.subcategories.find((item) => item.slug === subcategoryFilter)?.name || ''}` : ''}`}</span></div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[860px] text-left">
                 <thead className="bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500"><tr><th className="w-10 px-4 py-3"><input type="checkbox" checked={allPageProductsSelected} disabled={!selectablePageIds.length} onChange={(event) => togglePageSelection(event.target.checked)} aria-label="Select all admin catalog products on this page" className="h-3.5 w-3.5 accent-rose-600 disabled:opacity-30" /></th><th className="px-5 py-3 sm:px-6">Product</th><th className="px-4 py-3">Category</th><th className="px-4 py-3">Price</th><th className="px-4 py-3">Stock</th><th className="px-4 py-3">Status</th><th className="px-5 py-3 text-right sm:px-6">Action</th></tr></thead>
@@ -370,7 +374,7 @@ export function AdminProductUpdateView({ notify }: { notify?: (message: string) 
         )}
       </section>
 
-      <AdminProductUpdateCsvPanel categories={categories} revision={revision} onImported={() => { setRevision((current) => current + 1); void loadListings(); }} />
+      <AdminProductUpdateCsvPanel categories={categories} revision={revision} onImported={() => { setRevision((current) => current + 1); }} />
 
       {pendingDeletion && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/60 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !deleting) setPendingDeletion(null); }}>
         <section role="alertdialog" aria-modal="true" aria-labelledby="delete-products-title" aria-describedby="delete-products-warning" className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl sm:p-6">

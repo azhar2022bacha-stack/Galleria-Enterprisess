@@ -6,6 +6,7 @@
  * survives refreshes and is visible across tabs.
  */
 
+import { portalRead } from '@/lib/portalRead';
 import { sendSellerNotification } from './sellerNotifications';
 
 
@@ -494,9 +495,7 @@ async function syncConsignStatusHistoryFromNotifications(merchantEmail?: string)
 
   const request = (async () => {
     try {
-      const response = await fetch('/api/seller/notifications?email=' + encodeURIComponent(email), {
-        cache: 'no-store',
-      });
+      const response = await portalRead('/api/seller/notifications?email=' + encodeURIComponent(email));
       if (!response.ok) return;
       const data = await response.json();
       if (!Array.isArray(data?.notifications)) return;
@@ -555,7 +554,7 @@ export async function syncConsignOrdersFromServer(merchantEmail?: string): Promi
       merchantEmail && merchantEmail.trim()
         ? `?merchantEmail=${encodeURIComponent(merchantEmail.trim())}`
         : '';
-    const res = await fetch(`/api/consign/orders${query}`, { cache: 'no-store' });
+    const res = await portalRead(`/api/consign/orders${query}`);
     if (!res.ok) return;
     const data = await res.json();
     if (!data?.success || !Array.isArray(data.orders)) return;
@@ -669,7 +668,7 @@ export async function syncApprovedRecharges(): Promise<void> {
   if (!email) return;
 
   try {
-    const response = await fetch(`/api/recharges?view=queue&email=${encodeURIComponent(email)}`, { cache: 'no-store' });
+    const response = await portalRead(`/api/recharges?view=queue&email=${encodeURIComponent(email)}`);
     if (response.ok) {
       const data = await response.json();
       if (email !== resolveSellerEmail()) return;
@@ -717,7 +716,7 @@ export async function syncApprovedRecharges(): Promise<void> {
   } catch {}
 
   try {
-    const response = await fetch(`/api/seller/wallet-adjustments?email=${encodeURIComponent(email)}`, { cache: 'no-store' });
+    const response = await portalRead(`/api/seller/wallet-adjustments?email=${encodeURIComponent(email)}`);
     if (!response.ok) return;
     const data = await response.json();
     const walletAdjustments = (data.adjustments || []).filter((row: any) => row.accountType === 'wallet');
@@ -1062,42 +1061,30 @@ export function submitKycVerification(data: KycData, email?: string) {
 export function getSellerProducts<T = any>(email?: string): T[] {
   if (!isBrowser()) return [];
   const targetEmail = resolveSellerEmail(email);
-  const keysToTry: string[] = [];
-  if (targetEmail) {
-    keysToTry.push(`${PRODUCTS_KEY}_${targetEmail}`);
-  }
   if (!targetEmail) return [];
-
-  for (const key of keysToTry) {
-    try {
-      const raw = window.localStorage.getItem(key);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          if (targetEmail && key !== `${PRODUCTS_KEY}_${targetEmail}`) {
-            window.localStorage.setItem(`${PRODUCTS_KEY}_${targetEmail}`, raw);
-          }
-          window.localStorage.setItem(`${PRODUCTS_KEY}_default`, raw);
-          window.localStorage.setItem(PRODUCTS_KEY, raw);
-          return parsed;
-        }
-      }
-    } catch {}
-  }
-
   try {
-    const primaryKey = targetEmail ? `${PRODUCTS_KEY}_${targetEmail}` : `${PRODUCTS_KEY}_default`;
-    const raw = window.localStorage.getItem(primaryKey);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {}
+    const raw = window.localStorage.getItem(PRODUCTS_KEY + '_' + targetEmail);
+    const items = raw && JSON.parse(raw);
+    return Array.isArray(items) ? items : [];
+  } catch { return []; }
+}
 
-  return [];
+// A server refresh must never post the downloaded snapshot back as a seller edit.
+export function cacheSellerProducts(products: unknown[], email: string) {
+  const target = resolveSellerEmail(email);
+  if (!target) return;
+  try {
+    window.localStorage.setItem(PRODUCTS_KEY + '_' + target, JSON.stringify(products));
+  } catch { /* Keep the dashboard usable if browser storage is full. */ }
 }
 
 const sellerProductWrites = new Map<string, Promise<boolean>>();
+
+const productRevisions = new Map<string, number>();
+export function sellerProductRevision(email: string) {
+  const key = resolveSellerEmail(email);
+  return sellerProductWrites.has(key) ? null : productRevisions.get(key) ?? 0;
+}
 
 export function saveSellerProducts(products: any[], email?: string): Promise<boolean> {
   if (!isBrowser()) return Promise.resolve(false);
@@ -1111,6 +1098,7 @@ export function saveSellerProducts(products: any[], email?: string): Promise<boo
   window.dispatchEvent(new Event(SELLER_PRODUCTS_CHANGED_EVENT));
 
   const account = targetEmail || 'default';
+  productRevisions.set(account, (productRevisions.get(account) ?? 0) + 1);
   const previousWrite = sellerProductWrites.get(account) || Promise.resolve();
   const write = previousWrite.then(async () => {
     try {

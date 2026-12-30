@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import { useEffect, useState } from 'react';
 import { AlertCircle, LoaderCircle } from 'lucide-react';
 import type { StoreCategoryData } from '@/data/storeCategories';
@@ -12,7 +13,7 @@ export function AdminStoreCategoriesView() {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/store-categories', { cache: 'no-store' })
+    portalRead('/api/store-categories')
       .then(async (response) => {
         const result = await response.json();
         if (!response.ok || !result.success || !Array.isArray(result.categories)) {

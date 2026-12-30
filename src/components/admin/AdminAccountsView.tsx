@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   BadgeCheck,
@@ -111,12 +112,12 @@ export function AdminAccountsView({ notify }: AdminAccountsViewProps) {
     const load = async () => {
       setLoading(true);
       try {
-        const sessionResponse = await fetch('/api/admin/auth/session', { cache: 'no-store' });
+        const sessionResponse = await portalRead('/api/admin/auth/session');
         const sessionData = await readResponse(sessionResponse);
         if (cancelled) return;
         setAccount(sessionData.account);
         if (sessionData.account.isRoot) {
-          const accountsResponse = await fetch('/api/admin/accounts', { cache: 'no-store' });
+          const accountsResponse = await portalRead('/api/admin/accounts');
           const accountsData = await readResponse(accountsResponse);
           if (!cancelled) setAdmins(accountsData.accounts || []);
         }

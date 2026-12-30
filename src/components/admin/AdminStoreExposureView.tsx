@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import { useEffect, useState } from 'react';
 
 type Seller = { email: string; name: string };
@@ -20,7 +21,7 @@ export function AdminStoreExposureView() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch('/api/admin/store-exposure', { signal: controller.signal, cache: 'no-store' })
+    portalRead('/api/admin/store-exposure', { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error('Could not load registered sellers.');
         const data = await response.json();
@@ -36,7 +37,7 @@ export function AdminStoreExposureView() {
     const controller = new AbortController();
     const refresh = async () => {
       try {
-        const response = await fetch('/api/admin/store-exposure?email=' + encodeURIComponent(email), { signal: controller.signal, cache: 'no-store' });
+        const response = await portalRead('/api/admin/store-exposure?email=' + encodeURIComponent(email), { signal: controller.signal });
         if (!response.ok) throw new Error();
         const data = await response.json();
         if (!controller.signal.aborted) setSummary(data);

@@ -8,18 +8,16 @@ import { useStorefrontCatalog } from '@/context/StorefrontCatalogContext';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 
-const PAGE_SIZE = 24;
+import { useCatalogPage } from '@/hooks/useCatalogPage';
 
 export default function FeaturedCollection() {
   const { addToCart } = useCart();
   const { toggleWishlist, isInWishlist } = useWishlist();
   const [selectedCategory, setSelectedCategory] = useState('');
   const [page, setPage] = useState(1);
-  const { categories, products: catalogProducts, isLoading, error } = useStorefrontCatalog();
+  const { categories } = useStorefrontCatalog();
+  const { products, totalCount, isLoading, error, retry } = useCatalogPage({ category: selectedCategory }, page, true);
   const category = categories.find((item) => item.slug === selectedCategory);
-  const matchingProducts = category ? catalogProducts.filter((product) => product.storeCategorySlug === category.slug) : catalogProducts;
-  const totalCount = matchingProducts.length;
-  const products = matchingProducts.slice(0, page * PAGE_SIZE);
 
   const selectCategory = (slug: string) => {
     if (slug === selectedCategory) return;
@@ -28,7 +26,7 @@ export default function FeaturedCollection() {
   };
 
   const categoryName = category?.name;
-  const hasMore = products.length < totalCount;
+  const hasMore = page * 24 < totalCount;
 
   return (
     <section aria-labelledby="featured-store-products" className="border-t border-[#e6ded0] bg-[#f5f0e7] px-4 py-12 sm:px-8 sm:py-16 lg:px-12">
@@ -36,7 +34,7 @@ export default function FeaturedCollection() {
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4 sm:mb-8">
           <div>
             <h2 id="featured-store-products" className="font-serif text-3xl tracking-[-0.045em] text-[#14263d] sm:text-4xl lg:text-[2.65rem]">{categoryName ? 'Shop ' + categoryName : 'Explore the store'}</h2>
-            {!isLoading && !error && totalCount > 0 && <p className="mt-2 text-sm text-[#5d6571]" aria-live="polite">{totalCount.toLocaleString('en-US')} products</p>}
+            {totalCount > 0 && <p className="mt-2 text-sm text-[#5d6571]" aria-live="polite">{totalCount.toLocaleString('en-US')} products</p>}
           </div>
           <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
             {categories.length > 0 && <>
@@ -50,6 +48,7 @@ export default function FeaturedCollection() {
           </div>
         </div>
 
+        {error && <button type="button" onClick={retry} className="my-4 underline">Retry loading products</button>}
         {products.length === 0 ? (
           <p role="status" className="border border-[#e6ded0] bg-[#fffdf9] px-5 py-12 text-center text-sm text-[#5d6571]">{isLoading ? 'Loading products…' : error || (category ? 'No products in this category yet.' : 'No products available yet.')}</p>
         ) : (
@@ -65,10 +64,10 @@ export default function FeaturedCollection() {
                 />
               ))}
             </div>
-            {hasMore && (
+            {hasMore && !error && (
               <div className="mt-8 flex justify-center">
-                <button type="button" onClick={() => setPage((current) => current + 1)} className="inline-flex min-h-12 items-center gap-2 rounded-md border border-[#bda989] bg-[#fffdf9] px-5 text-sm font-semibold text-[color:var(--website-primary)] transition hover:border-[#14263d] hover:bg-[#14263d] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a77e43]">
-                  Load more products ({products.length.toLocaleString('en-US')} of {totalCount.toLocaleString('en-US')}) <ArrowDown size={17} strokeWidth={1.75} />
+                <button type="button" disabled={isLoading} onClick={() => setPage((current) => current + 1)} className="inline-flex min-h-12 items-center gap-2 rounded-md border border-[#bda989] bg-[#fffdf9] px-5 text-sm font-semibold text-[color:var(--website-primary)] transition hover:border-[#14263d] hover:bg-[#14263d] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a77e43]">
+                  {isLoading ? 'Loading…' : 'Load more products'} ({products.length.toLocaleString('en-US')} of {totalCount.toLocaleString('en-US')}) <ArrowDown size={17} strokeWidth={1.75} />
                 </button>
               </div>
             )}

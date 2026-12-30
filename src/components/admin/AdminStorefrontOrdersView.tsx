@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Clock3, LoaderCircle, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { StorefrontOrderRecord } from '@/lib/storefrontOrders';
@@ -14,7 +15,7 @@ export function AdminStorefrontOrdersView() {
   const load = useCallback(async () => {
     setError('');
     try {
-      const response = await fetch('/api/storefront-orders?scope=admin', { cache: 'no-store' });
+      const response = await portalRead('/api/storefront-orders?scope=admin');
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || 'Unable to load storefront orders.');
       const nextOrders = Array.isArray(result.orders) ? result.orders as StorefrontOrderRecord[] : [];

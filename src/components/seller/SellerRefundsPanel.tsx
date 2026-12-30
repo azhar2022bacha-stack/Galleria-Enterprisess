@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useEffect, useState } from 'react';
 import { maskCustomerEmail, maskCustomerPhone, maskStreetAddress } from '@/lib/privacy';
 import {
@@ -33,7 +34,7 @@ export function SellerRefundsPanel({ notify }: SellerRefundsPanelProps) {
     const refresh = async () => {
       const localRefunds = getRefunds();
       try {
-        const response = await fetch('/api/consign/refunds', { cache: 'no-store' });
+        const response = await portalRead('/api/consign/refunds');
         if (!response.ok) throw new Error('Unable to load Consign refunds.');
         const data = await response.json();
         const serverRefunds = Array.isArray(data.refunds) ? (data.refunds as RefundRequest[]) : [];

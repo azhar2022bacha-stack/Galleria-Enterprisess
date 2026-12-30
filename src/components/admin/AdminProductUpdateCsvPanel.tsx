@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowDownToLine, CheckCircle2, FileSpreadsheet, History, LoaderCircle, RotateCcw, Upload } from 'lucide-react';
 import type { StoreCategoryData } from '@/data/storeCategories';
@@ -149,7 +150,7 @@ export function AdminProductUpdateCsvPanel({ categories, revision = 0, onImporte
 
   const loadHistory = useCallback(async () => {
     try {
-      const response = await fetch('/api/admin/product-updates', { cache: 'no-store' });
+      const response = await portalRead('/api/admin/product-updates');
       const result = await response.json();
       if (response.ok && result.success && Array.isArray(result.history)) setHistory(result.history);
     } catch { /* History is optional when the local service is restarting. */ }

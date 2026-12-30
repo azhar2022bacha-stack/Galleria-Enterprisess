@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useDismissMenusOnOutsideClick } from '@/hooks/useDismissMenusOnOutsideClick';
 import {
@@ -269,7 +270,7 @@ export function AdminConsignView({ adminEmail, notify, initialTab = 'consign' }:
       if (loading || document.visibilityState === 'hidden') return;
       loading = true;
       try {
-        const response = await fetch('/api/seller/products?email=' + encodeURIComponent(email), { signal: controller.signal, cache: 'no-store' });
+        const response = await portalRead('/api/seller/products?email=' + encodeURIComponent(email), { signal: controller.signal });
         const data = await response.json();
         if (!response.ok || !data.success || !Array.isArray(data.products)) throw new Error('Could not load seller stock.');
         if (!controller.signal.aborted) {
@@ -324,7 +325,7 @@ export function AdminConsignView({ adminEmail, notify, initialTab = 'consign' }:
       if (productCategory !== 'All categories') params.set('category', productCategory);
       if (productSearch.trim()) params.set('search', productSearch.trim());
       try {
-        const response = await fetch(`/api/consign/catalog?${params}`, { cache: 'no-store', signal: request.signal });
+        const response = await portalRead(`/api/consign/catalog?${params}`, { signal: request.signal });
         const result = await response.json();
         if (!response.ok || !result.success) throw new Error(result.error || 'Consign products could not be loaded.');
         if (request.signal.aborted) return;
@@ -1005,7 +1006,7 @@ export function AdminConsignView({ adminEmail, notify, initialTab = 'consign' }:
     setRejectingOrderIds((current) => new Set(current).add(orderId));
     const normalizeOrderNumber = (value: unknown) => String(value || '').trim().replace(/^#/, '').toLowerCase();
     try {
-      const listResponse = await fetch('/api/consign/disputes', { cache: 'no-store' });
+      const listResponse = await portalRead('/api/consign/disputes');
       const listData = await listResponse.json().catch(() => null);
       if (!listResponse.ok || !listData?.success) {
         throw new Error(listData?.error || 'Unable to load the order dispute. Please try again.');
@@ -1137,7 +1138,7 @@ export function AdminConsignView({ adminEmail, notify, initialTab = 'consign' }:
     let active = true;
     const refreshRejectedOrders = async () => {
       try {
-        const response = await fetch('/api/consign/disputes', { cache: 'no-store' });
+        const response = await portalRead('/api/consign/disputes');
         const data = await response.json();
         if (!active || !response.ok || !data?.success) return;
         const rejected = new Set<string>();

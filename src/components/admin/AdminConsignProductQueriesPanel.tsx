@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, ArrowUpDown, CheckCircle2, Clock3, MessageSquare, Search, Send, Sparkles, X } from 'lucide-react';
 import type { ProductQuery } from '@/lib/sellerOrders';
@@ -153,7 +154,7 @@ export function AdminConsignProductQueriesPanel({ merchants, orders, notify }: A
     const email = selectedSeller?.email;
     if (!email) return;
     const controller = new AbortController();
-    fetch('/api/seller/products?email=' + encodeURIComponent(email), { cache: 'no-store', signal: controller.signal })
+    portalRead('/api/seller/products?email=' + encodeURIComponent(email), { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) return;
         const data = await response.json();
@@ -204,7 +205,7 @@ export function AdminConsignProductQueriesPanel({ merchants, orders, notify }: A
     let active = true;
     const refresh = async () => {
       try {
-        const response = await fetch('/api/consign/product-queries?all=true', { cache: 'no-store' });
+        const response = await portalRead('/api/consign/product-queries?all=true');
         const data = await response.json();
         if (!response.ok || !data?.success || !Array.isArray(data.queries)) {
           throw new Error(data?.error || 'Unable to load product queries.');

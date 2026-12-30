@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import { useEffect, useState } from 'react';
 
 export type DisputeProductUnreadCounts = Record<string, number>;
@@ -9,9 +10,12 @@ export function useDisputeProductUnread(role: 'admin' | 'seller'): DisputeProduc
 
   useEffect(() => {
     let active = true;
+    let pending = false;
     const refresh = async () => {
+      if (!active || pending || document.hidden) return;
+      pending = true;
       try {
-        const response = await fetch(`/api/consign/disputes?scope=${role}&summary=1`, { cache: 'no-store' });
+        const response = await portalRead(`/api/consign/disputes?scope=${role}&summary=1`);
         if (!response.ok) return;
         const result = await response.json();
         if (!active || !result?.success) return;
@@ -26,7 +30,7 @@ export function useDisputeProductUnread(role: 'admin' | 'seller'): DisputeProduc
         setCounts(next);
       } catch {
         // Keep the last known counts if the request temporarily fails.
-      }
+      } finally { pending = false; }
     };
 
     void refresh();
@@ -62,15 +66,18 @@ export function DisputeUnreadBadge({ role }: { role: 'admin' | 'seller' }) {
 
   useEffect(() => {
     let active = true;
+    let pending = false;
     const refresh = async () => {
+      if (!active || pending || document.hidden) return;
+      pending = true;
       try {
-        const response = await fetch(`/api/consign/disputes?scope=${role}&summary=1`, { cache: 'no-store' });
+        const response = await portalRead(`/api/consign/disputes?scope=${role}&summary=1`);
         if (!response.ok) return;
         const result = await response.json();
         if (active && result?.success) setCount(Math.max(0, Number(result.unreadCount) || 0));
       } catch {
         // Keep the last known unread count if the request temporarily fails.
-      }
+      } finally { pending = false; }
     };
 
     void refresh();

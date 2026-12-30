@@ -1,3 +1,4 @@
+import { portalRead } from '@/lib/portalRead';
 export interface ConsignMerchantSummary {
   id: string;
   name: string;
@@ -20,7 +21,7 @@ export function fetchConsignMerchants(adminEmail: string, force = false) {
   if (entry.request) return entry.request;
   if (!force && entry.merchants && Date.now() - entry.loadedAt < 5_000) return Promise.resolve(entry.merchants);
 
-  entry.request = fetch('/api/admin/owners?view=merchants', { cache: 'no-store' })
+  entry.request = portalRead('/api/admin/owners?view=merchants')
     .then(async (response) => {
       const data = await response.json();
       if (!response.ok || !data.success || !Array.isArray(data.merchants)) {

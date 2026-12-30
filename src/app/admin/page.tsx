@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
@@ -12,7 +13,6 @@ import { fetchAdminConsignOrders } from '@/lib/adminConsignOrders';
 import { EMPTY_ADMIN_TODO_COUNTS, fetchAdminTodoCounts, totalAdminTodoCount } from '@/lib/adminTodoCounts';
 import type { AdminTodoCounts } from '@/lib/adminTodoCounts';
 import { clearAdminSupportPreview } from '@/lib/adminSupportPreview';
-import { fetchConsignMerchants } from '@/lib/consignMerchants';
 import { installAdminAuditTracking, recordAdminActivity } from '@/lib/adminAuditClient';
 
 const SELLER_CONFIRMATION_READ_IDS_KEY = 'galleria_admin_seller_confirmations_read_v1';
@@ -40,63 +40,59 @@ function sameSellerConfirmations(left: SellerConfirmedOrder[], right: SellerConf
   );
 }
 
-const ViewSkeleton = () => (
-  <div className="w-full h-80 flex items-center justify-center">
-    <div className="w-6 h-6 border-2 border-gray-300 border-t-gray-800 rounded-full animate-spin"></div>
-  </div>
-);
+import { PanelLoading, PortalPanel } from '@/components/common/PortalPanel';
 
-const AdminOrdersView = dynamic(() => import('@/components/admin/AdminOrdersView').then((m) => m.AdminOrdersView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminDraftOrdersView = dynamic(() => import('@/components/admin/AdminDraftOrdersView').then((m) => m.AdminDraftOrdersView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminProductsView = dynamic(() => import('@/components/admin/AdminProductsView').then((m) => m.AdminProductsView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminProductFeedView = dynamic(() => import('@/components/admin/AdminProductFeedView').then((m) => m.AdminProductFeedView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminStorehouseCatalogView = dynamic(() => import('@/components/admin/AdminStorehouseCatalogView').then((m) => m.AdminStorehouseCatalogView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminCollectionsView = dynamic(() => import('@/components/admin/AdminCollectionsView').then((m) => m.AdminCollectionsView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminCategoriesView = dynamic(() => import('@/components/admin/AdminCategoriesView').then((m) => m.AdminCategoriesView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminInventoryView = dynamic(() => import('@/components/admin/AdminInventoryView').then((m) => m.AdminInventoryView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminReservationsView = dynamic(() => import('@/components/admin/AdminReservationsView').then((m) => m.AdminReservationsView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminCustomersView = dynamic(() => import('@/components/admin/AdminCustomersView').then((m) => m.AdminCustomersView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminCustomerGroupsView = dynamic(() => import('@/components/admin/AdminCustomerGroupsView').then((m) => m.AdminCustomerGroupsView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminPromotionsView = dynamic(() => import('@/components/admin/AdminPromotionsView').then((m) => m.AdminPromotionsView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminCampaignsView = dynamic(() => import('@/components/admin/AdminCampaignsView').then((m) => m.AdminCampaignsView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminPriceListsView = dynamic(() => import('@/components/admin/AdminPriceListsView').then((m) => m.AdminPriceListsView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminProductUpdateView = dynamic(() => import('@/components/admin/AdminProductUpdateView').then((m) => m.AdminProductUpdateView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminStoreCategoriesView = dynamic(() => import('@/components/admin/AdminStoreCategoriesView').then((m) => m.AdminStoreCategoriesView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminTodoView = dynamic(() => import('@/components/admin/AdminTodoView').then((m) => m.AdminTodoView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminUpdateAmountView = dynamic(() => import('@/components/admin/AdminUpdateAmountView'), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminSuspendAccountView = dynamic(() => import('@/components/admin/AdminSuspendAccountView'), { ssr: false, loading: () => <ViewSkeleton /> });
-const SellerRecoveryView = dynamic(() => import('@/components/admin/SellerRecoveryView'), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminManualPaymentView = dynamic(() => import('@/components/admin/AdminManualPaymentView').then((m) => m.AdminManualPaymentView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminStoreExposureView = dynamic(() => import('@/components/admin/AdminStoreExposureView').then((m) => m.AdminStoreExposureView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminConfirmSellerOrdersView = dynamic(() => import('@/components/admin/AdminConfirmSellerOrdersView').then((m) => m.AdminConfirmSellerOrdersView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminAuditLogView = dynamic(() => import('@/components/admin/AdminAuditLogView').then((m) => m.AdminAuditLogView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminAccountsView = dynamic(() => import('@/components/admin/AdminAccountsView').then((m) => m.AdminAccountsView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminConsignView = dynamic(() => import('@/components/admin/AdminConsignView').then((m) => m.AdminConsignView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminOwnersView = dynamic(() => import('@/components/admin/AdminOwnersView').then((m) => m.AdminOwnersView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminSupportView = dynamic(() => import('@/components/admin/AdminSupportView').then((m) => m.AdminSupportView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminWithdrawalsView = dynamic(() => import('@/components/admin/AdminWithdrawalsView').then((m) => m.AdminWithdrawalsView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminInvitesView = dynamic(() => import('@/components/admin/AdminInvitesView').then((m) => m.AdminInvitesView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminVerificationView = dynamic(() => import('@/components/admin/AdminVerificationView').then((m) => m.AdminVerificationView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminReviewsView = dynamic(() => import('@/components/admin/AdminReviewsView').then((m) => m.AdminReviewsView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminDisputesView = dynamic(() => import('@/components/admin/AdminDisputesView').then((m) => m.AdminDisputesView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminHandoverView = dynamic(() => import('@/components/admin/AdminHandoverView').then((m) => m.AdminHandoverView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminAnalyticsView = dynamic(() => import('@/components/admin/AdminAnalyticsView').then((m) => m.AdminAnalyticsView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminShortcutsView = dynamic(() => import('@/components/admin/AdminShortcutsView').then((m) => m.AdminShortcutsView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminLiveStreamsView = dynamic(() => import('@/components/admin/AdminLiveStreamsView').then((m) => m.AdminLiveStreamsView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminPayoutsView = dynamic(() => import('@/components/admin/AdminPayoutsView').then((m) => m.AdminPayoutsView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminSiteSettingsView = dynamic(() => import('@/components/admin/AdminSiteSettingsView').then((m) => m.AdminSiteSettingsView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminWalletLedgerView = dynamic(() => import('@/components/admin/AdminWalletLedgerView').then((m) => m.AdminWalletLedgerView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminReceivingAddressView = dynamic(() => import('@/components/admin/AdminReceivingAddressView').then((m) => m.AdminReceivingAddressView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminRestockView = dynamic(() => import('@/components/admin/AdminRestockView').then((m) => m.AdminRestockView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminRefundRequestsView = dynamic(() => import('@/components/admin/AdminRefundRequestsView').then((m) => m.AdminRefundRequestsView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminMerchantLoginsView = dynamic(() => import('@/components/admin/AdminMerchantLoginsView').then((m) => m.AdminMerchantLoginsView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminSellerProductReviewView = dynamic(() => import('@/components/admin/AdminSellerProductReviewView').then((m) => m.AdminSellerProductReviewView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminRetailListingReviewView = dynamic(() => import('@/components/admin/AdminRetailListingReviewView').then((m) => m.AdminRetailListingReviewView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminStorefrontOrdersView = dynamic(() => import('@/components/admin/AdminStorefrontOrdersView').then((m) => m.AdminStorefrontOrdersView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminShowcaseVideosView = dynamic(() => import('@/components/admin/AdminShowcaseVideosView').then((m) => m.AdminShowcaseVideosView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminWalletRechargesView = dynamic(() => import('@/components/admin/AdminWalletRechargesView').then((m) => m.AdminWalletRechargesView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminCommissionLedgerView = dynamic(() => import('@/components/admin/AdminCommissionLedgerView').then((m) => m.AdminCommissionLedgerView), { ssr: false, loading: () => <ViewSkeleton /> });
-const AdminOtherViews = dynamic(() => import('@/components/admin/AdminOtherViews').then((m) => m.AdminOtherViews), { ssr: false, loading: () => <ViewSkeleton /> });
+const AdminOrdersView = dynamic(() => import('@/components/admin/AdminOrdersView').then((m) => m.AdminOrdersView), { ssr: false, loading: PanelLoading });
+const AdminDraftOrdersView = dynamic(() => import('@/components/admin/AdminDraftOrdersView').then((m) => m.AdminDraftOrdersView), { ssr: false, loading: PanelLoading });
+const AdminProductsView = dynamic(() => import('@/components/admin/AdminProductsView').then((m) => m.AdminProductsView), { ssr: false, loading: PanelLoading });
+const AdminProductFeedView = dynamic(() => import('@/components/admin/AdminProductFeedView').then((m) => m.AdminProductFeedView), { ssr: false, loading: PanelLoading });
+const AdminStorehouseCatalogView = dynamic(() => import('@/components/admin/AdminStorehouseCatalogView').then((m) => m.AdminStorehouseCatalogView), { ssr: false, loading: PanelLoading });
+const AdminCollectionsView = dynamic(() => import('@/components/admin/AdminCollectionsView').then((m) => m.AdminCollectionsView), { ssr: false, loading: PanelLoading });
+const AdminCategoriesView = dynamic(() => import('@/components/admin/AdminCategoriesView').then((m) => m.AdminCategoriesView), { ssr: false, loading: PanelLoading });
+const AdminInventoryView = dynamic(() => import('@/components/admin/AdminInventoryView').then((m) => m.AdminInventoryView), { ssr: false, loading: PanelLoading });
+const AdminReservationsView = dynamic(() => import('@/components/admin/AdminReservationsView').then((m) => m.AdminReservationsView), { ssr: false, loading: PanelLoading });
+const AdminCustomersView = dynamic(() => import('@/components/admin/AdminCustomersView').then((m) => m.AdminCustomersView), { ssr: false, loading: PanelLoading });
+const AdminCustomerGroupsView = dynamic(() => import('@/components/admin/AdminCustomerGroupsView').then((m) => m.AdminCustomerGroupsView), { ssr: false, loading: PanelLoading });
+const AdminPromotionsView = dynamic(() => import('@/components/admin/AdminPromotionsView').then((m) => m.AdminPromotionsView), { ssr: false, loading: PanelLoading });
+const AdminCampaignsView = dynamic(() => import('@/components/admin/AdminCampaignsView').then((m) => m.AdminCampaignsView), { ssr: false, loading: PanelLoading });
+const AdminPriceListsView = dynamic(() => import('@/components/admin/AdminPriceListsView').then((m) => m.AdminPriceListsView), { ssr: false, loading: PanelLoading });
+const AdminProductUpdateView = dynamic(() => import('@/components/admin/AdminProductUpdateView').then((m) => m.AdminProductUpdateView), { ssr: false, loading: PanelLoading });
+const AdminStoreCategoriesView = dynamic(() => import('@/components/admin/AdminStoreCategoriesView').then((m) => m.AdminStoreCategoriesView), { ssr: false, loading: PanelLoading });
+const AdminTodoView = dynamic(() => import('@/components/admin/AdminTodoView').then((m) => m.AdminTodoView), { ssr: false, loading: PanelLoading });
+const AdminUpdateAmountView = dynamic(() => import('@/components/admin/AdminUpdateAmountView'), { ssr: false, loading: PanelLoading });
+const AdminSuspendAccountView = dynamic(() => import('@/components/admin/AdminSuspendAccountView'), { ssr: false, loading: PanelLoading });
+const SellerRecoveryView = dynamic(() => import('@/components/admin/SellerRecoveryView'), { ssr: false, loading: PanelLoading });
+const AdminManualPaymentView = dynamic(() => import('@/components/admin/AdminManualPaymentView').then((m) => m.AdminManualPaymentView), { ssr: false, loading: PanelLoading });
+const AdminStoreExposureView = dynamic(() => import('@/components/admin/AdminStoreExposureView').then((m) => m.AdminStoreExposureView), { ssr: false, loading: PanelLoading });
+const AdminConfirmSellerOrdersView = dynamic(() => import('@/components/admin/AdminConfirmSellerOrdersView').then((m) => m.AdminConfirmSellerOrdersView), { ssr: false, loading: PanelLoading });
+const AdminAuditLogView = dynamic(() => import('@/components/admin/AdminAuditLogView').then((m) => m.AdminAuditLogView), { ssr: false, loading: PanelLoading });
+const AdminAccountsView = dynamic(() => import('@/components/admin/AdminAccountsView').then((m) => m.AdminAccountsView), { ssr: false, loading: PanelLoading });
+const AdminConsignView = dynamic(() => import('@/components/admin/AdminConsignView').then((m) => m.AdminConsignView), { ssr: false, loading: PanelLoading });
+const AdminOwnersView = dynamic(() => import('@/components/admin/AdminOwnersView').then((m) => m.AdminOwnersView), { ssr: false, loading: PanelLoading });
+const AdminSupportView = dynamic(() => import('@/components/admin/AdminSupportView').then((m) => m.AdminSupportView), { ssr: false, loading: PanelLoading });
+const AdminWithdrawalsView = dynamic(() => import('@/components/admin/AdminWithdrawalsView').then((m) => m.AdminWithdrawalsView), { ssr: false, loading: PanelLoading });
+const AdminInvitesView = dynamic(() => import('@/components/admin/AdminInvitesView').then((m) => m.AdminInvitesView), { ssr: false, loading: PanelLoading });
+const AdminVerificationView = dynamic(() => import('@/components/admin/AdminVerificationView').then((m) => m.AdminVerificationView), { ssr: false, loading: PanelLoading });
+const AdminReviewsView = dynamic(() => import('@/components/admin/AdminReviewsView').then((m) => m.AdminReviewsView), { ssr: false, loading: PanelLoading });
+const AdminDisputesView = dynamic(() => import('@/components/admin/AdminDisputesView').then((m) => m.AdminDisputesView), { ssr: false, loading: PanelLoading });
+const AdminHandoverView = dynamic(() => import('@/components/admin/AdminHandoverView').then((m) => m.AdminHandoverView), { ssr: false, loading: PanelLoading });
+const AdminAnalyticsView = dynamic(() => import('@/components/admin/AdminAnalyticsView').then((m) => m.AdminAnalyticsView), { ssr: false, loading: PanelLoading });
+const AdminShortcutsView = dynamic(() => import('@/components/admin/AdminShortcutsView').then((m) => m.AdminShortcutsView), { ssr: false, loading: PanelLoading });
+const AdminLiveStreamsView = dynamic(() => import('@/components/admin/AdminLiveStreamsView').then((m) => m.AdminLiveStreamsView), { ssr: false, loading: PanelLoading });
+const AdminPayoutsView = dynamic(() => import('@/components/admin/AdminPayoutsView').then((m) => m.AdminPayoutsView), { ssr: false, loading: PanelLoading });
+const AdminSiteSettingsView = dynamic(() => import('@/components/admin/AdminSiteSettingsView').then((m) => m.AdminSiteSettingsView), { ssr: false, loading: PanelLoading });
+const AdminWalletLedgerView = dynamic(() => import('@/components/admin/AdminWalletLedgerView').then((m) => m.AdminWalletLedgerView), { ssr: false, loading: PanelLoading });
+const AdminReceivingAddressView = dynamic(() => import('@/components/admin/AdminReceivingAddressView').then((m) => m.AdminReceivingAddressView), { ssr: false, loading: PanelLoading });
+const AdminRestockView = dynamic(() => import('@/components/admin/AdminRestockView').then((m) => m.AdminRestockView), { ssr: false, loading: PanelLoading });
+const AdminRefundRequestsView = dynamic(() => import('@/components/admin/AdminRefundRequestsView').then((m) => m.AdminRefundRequestsView), { ssr: false, loading: PanelLoading });
+const AdminMerchantLoginsView = dynamic(() => import('@/components/admin/AdminMerchantLoginsView').then((m) => m.AdminMerchantLoginsView), { ssr: false, loading: PanelLoading });
+const AdminSellerProductReviewView = dynamic(() => import('@/components/admin/AdminSellerProductReviewView').then((m) => m.AdminSellerProductReviewView), { ssr: false, loading: PanelLoading });
+const AdminRetailListingReviewView = dynamic(() => import('@/components/admin/AdminRetailListingReviewView').then((m) => m.AdminRetailListingReviewView), { ssr: false, loading: PanelLoading });
+const AdminStorefrontOrdersView = dynamic(() => import('@/components/admin/AdminStorefrontOrdersView').then((m) => m.AdminStorefrontOrdersView), { ssr: false, loading: PanelLoading });
+const AdminShowcaseVideosView = dynamic(() => import('@/components/admin/AdminShowcaseVideosView').then((m) => m.AdminShowcaseVideosView), { ssr: false, loading: PanelLoading });
+const AdminWalletRechargesView = dynamic(() => import('@/components/admin/AdminWalletRechargesView').then((m) => m.AdminWalletRechargesView), { ssr: false, loading: PanelLoading });
+const AdminCommissionLedgerView = dynamic(() => import('@/components/admin/AdminCommissionLedgerView').then((m) => m.AdminCommissionLedgerView), { ssr: false, loading: PanelLoading });
+const AdminOtherViews = dynamic(() => import('@/components/admin/AdminOtherViews').then((m) => m.AdminOtherViews), { ssr: false, loading: PanelLoading });
 const AdminSearchModal = dynamic(() => import('@/components/admin/AdminSearchModal').then((m) => m.AdminSearchModal), { ssr: false });
 
 const ADMIN_PANEL_BY_TAB: Partial<Record<AdminTab, unknown>> = {
@@ -147,6 +143,8 @@ const ADMIN_PANEL_BY_TAB: Partial<Record<AdminTab, unknown>> = {
   refund_governance: AdminRefundRequestsView,
   logins: AdminMerchantLoginsView,
   product_review: AdminSellerProductReviewView,
+  retail_listings: AdminRetailListingReviewView,
+  storefront_orders: AdminStorefrontOrdersView,
   videos: AdminShowcaseVideosView,
   recharges: AdminWalletRechargesView,
   commission_ledger: AdminCommissionLedgerView,
@@ -177,6 +175,8 @@ export default function AdminPage() {
   const router = useRouter();
   const [isMounted, setIsMounted] = useState(false);
   const [supportPreviewOwner, setSupportPreviewOwner] = useState('');
+  const [sessionError, setSessionError] = useState(false);
+  const [sessionAttempt, setSessionAttempt] = useState(0);
   const [authVerified, setAuthVerified] = useState(false);
   const [currentAdminEmail, setCurrentAdminEmail] = useState('');
   const [activeTab, setActiveTab] = useState<AdminTab>('orders');
@@ -195,8 +195,9 @@ export default function AdminPage() {
   useEffect(() => installAdminAuditTracking(), []);
 
   useEffect(() => {
-    if (authVerified && currentAdminEmail) void fetchConsignMerchants(currentAdminEmail).catch(() => {});
-  }, [authVerified, currentAdminEmail]);
+    const requested = new URLSearchParams(window.location.search).get('tab') as AdminTab | null;
+    prefetchAdminTab(requested || 'orders');
+  }, []);
 
   useEffect(() => {
     const sidebar = document.querySelector('[data-admin-sidebar]');
@@ -210,9 +211,11 @@ export default function AdminPage() {
       const tab = event.target.closest<HTMLElement>('[data-prefetch-tab]')?.dataset.prefetchTab as AdminTab | undefined;
       if (tab) prefetchAdminTab(tab);
     };
+    sidebar.addEventListener('pointerdown', prefetchFromTarget);
     sidebar.addEventListener('pointerover', prefetchFromTarget);
     sidebar.addEventListener('focusin', prefetchFromTarget);
     return () => {
+      sidebar.removeEventListener('pointerdown', prefetchFromTarget);
       sidebar.removeEventListener('pointerover', prefetchFromTarget);
       sidebar.removeEventListener('focusin', prefetchFromTarget);
     };
@@ -225,17 +228,24 @@ export default function AdminPage() {
       if (cancelled || inFlight || document.visibilityState === 'hidden') return;
       inFlight = true;
       try {
-        const response = await fetch('/api/admin/auth/session', { cache: 'no-store' });
+        const response = await portalRead('/api/admin/auth/session');
+        if (cancelled) return;
+        if (response.status === 401 || response.status === 403) {
+          setAuthVerified(false);
+          router.replace('/admin/login');
+          return;
+        }
         const data = await response.json().catch(() => ({}));
         if (!response.ok || !data.success) throw new Error('Admin session expired. Please sign in again.');
         if (!cancelled) {
           setCurrentAdminEmail(String(data.account?.email || ''));
           const { id, lastLogin } = data.account || {};
           setSupportPreviewOwner(id && lastLogin ? JSON.stringify([id, lastLogin]) : '');
+          setSessionError(false);
           setAuthVerified(true);
         }
       } catch {
-        if (!cancelled) router.replace('/admin/login');
+        if (!cancelled) setSessionError(true);
       } finally {
         inFlight = false;
       }
@@ -250,7 +260,7 @@ export default function AdminPage() {
       window.removeEventListener('focus', verifySession);
       document.removeEventListener('visibilitychange', verifySession);
     };
-  }, [router]);
+  }, [router, sessionAttempt]);
 
   useEffect(() => {
     if (!isMounted || !authVerified) return;
@@ -293,7 +303,7 @@ export default function AdminPage() {
       const params = new URLSearchParams(window.location.search);
       const tab = params.get('tab') as AdminTab;
       const sub = params.get('sub') as SettingsSubTab;
-      if (tab) setActiveTab(tab);
+      if (tab && Object.hasOwn(ADMIN_PANEL_BY_TAB, tab)) setActiveTab(tab);
       if (sub) setSettingsSubTab(sub);
     }
     setIsMounted(true);
@@ -342,9 +352,15 @@ export default function AdminPage() {
 
   // Keep To-do totals connected to the current saved records.
   useEffect(() => {
+    if (!authVerified) return;
     let cancelled = false;
     let requestInFlight = false;
     let refreshRequested = false;
+    let scheduled: number | undefined;
+    const scheduleCounts = () => {
+      if (scheduled !== undefined || cancelled) return;
+      scheduled = window.setTimeout(() => { scheduled = undefined; void updateCounts(); }, 250);
+    };
     const updateCounts = async () => {
       if (cancelled || document.hidden) return;
       if (requestInFlight) {
@@ -360,35 +376,36 @@ export default function AdminPage() {
         }
       } finally {
         requestInFlight = false;
-        if (refreshRequested) void updateCounts();
+        if (refreshRequested) scheduleCounts();
       }
     };
     void updateCounts();
     const intervalId = window.setInterval(() => void updateCounts(), 30_000);
-    window.addEventListener('storage', updateCounts);
-    window.addEventListener('focus', updateCounts);
-    window.addEventListener('galleria:admin-todo-changed', updateCounts);
-    window.addEventListener('buyxoco_admin_data_changed', updateCounts);
-    window.addEventListener('galleria:seller-orders-changed', updateCounts);
-    document.addEventListener('visibilitychange', updateCounts);
+    window.addEventListener('storage', scheduleCounts);
+    window.addEventListener('focus', scheduleCounts);
+    window.addEventListener('galleria:admin-todo-changed', scheduleCounts);
+    window.addEventListener('buyxoco_admin_data_changed', scheduleCounts);
+    window.addEventListener('galleria:seller-orders-changed', scheduleCounts);
+    document.addEventListener('visibilitychange', scheduleCounts);
     return () => {
       cancelled = true;
       window.clearInterval(intervalId);
-      window.removeEventListener('storage', updateCounts);
-      window.removeEventListener('focus', updateCounts);
-      window.removeEventListener('galleria:admin-todo-changed', updateCounts);
-      window.removeEventListener('buyxoco_admin_data_changed', updateCounts);
-      window.removeEventListener('galleria:seller-orders-changed', updateCounts);
-      document.removeEventListener('visibilitychange', updateCounts);
+      window.clearTimeout(scheduled);
+      window.removeEventListener('storage', scheduleCounts);
+      window.removeEventListener('focus', scheduleCounts);
+      window.removeEventListener('galleria:admin-todo-changed', scheduleCounts);
+      window.removeEventListener('buyxoco_admin_data_changed', scheduleCounts);
+      window.removeEventListener('galleria:seller-orders-changed', scheduleCounts);
+      document.removeEventListener('visibilitychange', scheduleCounts);
     };
-  }, []);
+  }, [authVerified]);
 
-  const notify = (msg: string) => {
+  const notify = React.useCallback((msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {
       setToastMessage(null);
     }, 3500);
-  };
+  }, []);
 
   const viewingSellerConfirmations = activeTab === 'confirm_order_by_seller';
   useEffect(() => {
@@ -450,7 +467,13 @@ export default function AdminPage() {
     } catch {}
   };
 
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    document.querySelector('[data-admin-main]')?.scrollTo({ top: 0 });
+  }, [activeTab, settingsSubTab]);
+
   const selectTab = (tab: AdminTab) => {
+    prefetchAdminTab(tab);
     if (tab === 'recharges') setRechargeInitialStatus('Pending');
     setActiveTab(tab);
   };
@@ -588,7 +611,13 @@ export default function AdminPage() {
     return (
       <div className="min-h-screen bg-[#f9fafb] flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-6 h-6 border-2 border-gray-300 border-t-gray-800 rounded-full animate-spin"></div>
+          {sessionError ? <div role="alert" className="text-center text-sm">
+            <p>We couldn’t verify your session. Check your connection and try again.</p>
+            <button type="button" className="mt-3 rounded bg-slate-900 px-4 py-2 text-white" onClick={() => {
+              setSessionError(false);
+              setSessionAttempt(count => count + 1);
+            }}>Try again</button>
+          </div> : <PanelLoading />}
         </div>
       </div>
     );
@@ -611,7 +640,6 @@ export default function AdminPage() {
         activeTab={activeTab}
         onSelectTab={(tab) => {
           selectTab(tab);
-          notify(`Switched to ${getTabTitle(tab)}`);
         }}
         onOpenSearch={() => setIsSearchOpen(true)}
         waitingCount={waitingCount}
@@ -646,6 +674,7 @@ export default function AdminPage() {
 
         {/* View Canvas */}
         <main className="p-4 sm:p-6 lg:p-8 flex-1">
+          <PortalPanel key={activeTab === 'admin_settings' ? settingsSubTab : activeTab}>
           {activeTab === 'orders' ? (
             <AdminOrdersView
               onOpenTodo={() => setActiveTab('todo')}
@@ -782,15 +811,16 @@ export default function AdminPage() {
               onOpenTodo={() => setActiveTab('todo')}
             />
           )}
+          </PortalPanel>
         </main>
       </div>
 
       {/* Command Palette / Search Modal */}
-      <AdminSearchModal
+      {isSearchOpen && <AdminSearchModal
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
         onSelectTab={selectTab}
-      />
+      />}
     </div>
   );
 }

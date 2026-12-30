@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, Clock3, Download, FolderOpen, LoaderCircle, Play, RefreshCw } from 'lucide-react';
 import { STOREHOUSE_IMPORT_CATEGORIES, STOREHOUSE_IMPORT_TARGET_TOTAL } from '@/data/storehouseImportCategories';
@@ -49,7 +50,7 @@ export function AdminStorehouseCatalogView() {
 
   const refresh = useCallback(async () => {
     try {
-      const response = await fetch('/api/admin/storehouse/import', { cache: 'no-store' });
+      const response = await portalRead('/api/admin/storehouse/import');
       const payload = await response.json();
       if (!response.ok || !payload.success) throw new Error(payload.error || 'Could not load catalog import status.');
       setSummary(payload as ImportSummary);

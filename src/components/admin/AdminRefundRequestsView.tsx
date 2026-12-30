@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useEffect, useState } from 'react';
 import { sendSellerNotification } from '@/lib/sellerNotifications';
 
@@ -56,14 +57,14 @@ export function AdminRefundRequestsView({ notify }: AdminRefundRequestsViewProps
 
   useEffect(() => {
     let active = true;
-    fetch('/api/consign/refunds', { cache: 'no-store' })
+    portalRead('/api/consign/refunds')
       .then(async (response) => {
         const result = await response.json();
         if (!response.ok || !result.success) throw new Error(result.error || 'Unable to load Consign refunds.');
         if (active) setConsignRefunds(Array.isArray(result.refunds) ? result.refunds : []);
       })
       .catch((error) => console.error('Unable to load completed Consign refunds:', error));
-    fetch('/api/consign/disputes', { cache: 'no-store' })
+    portalRead('/api/consign/disputes')
       .then(async (response) => {
         const result = await response.json();
         if (!response.ok || !result.success) throw new Error(result.error || 'Unable to load rejected Consign orders.');

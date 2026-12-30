@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, ChevronDown, Loader2, MessageSquare, RotateCw, ShieldCheck } from 'lucide-react';
 import { DisputeOrderDetails, type DisputeOrderProduct } from '@/components/DisputeOrderDetails';
@@ -62,7 +63,7 @@ export function SellerDisputesPanel() {
 
   const loadDisputes = async () => {
     try {
-      const response = await fetch('/api/consign/disputes?scope=seller', { cache: 'no-store' });
+      const response = await portalRead('/api/consign/disputes?scope=seller');
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || 'Unable to load Disputes.');
       setDisputes(Array.isArray(result.disputes) ? result.disputes : []);

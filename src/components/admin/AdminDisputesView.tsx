@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { Fragment, useEffect, useState } from 'react';
 import { AlertCircle, ChevronDown, Loader2, MessageSquare, RotateCw, ShieldCheck } from 'lucide-react';
 import { sendSellerNotification } from '@/lib/sellerNotifications';
@@ -51,7 +52,7 @@ const STORAGE_KEY = 'buyxoco_admin_disputes';
 const buttonClass = 'inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50';
 
 async function requestDisputes(): Promise<DisputeItem[]> {
-  const response = await fetch('/api/consign/disputes', { cache: 'no-store' });
+  const response = await portalRead('/api/consign/disputes');
   const result = await response.json();
   if (!response.ok || !result.success) throw new Error(result.error || 'Unable to load disputes.');
   return Array.isArray(result.disputes) ? result.disputes : [];

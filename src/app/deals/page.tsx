@@ -4,15 +4,14 @@ import Link from 'next/link';
 import { Heart, Tag } from 'lucide-react';
 import { StorefrontCardPurchase } from '@/components/product/StorefrontCardPurchase';
 import { ProductCardImage } from '@/components/product/ProductCardImage';
-import { useStorefrontCatalog } from '@/context/StorefrontCatalogContext';
+import { useCatalogPage } from '@/hooks/useCatalogPage';
+import { useState } from 'react';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 
 export default function DealsPage() {
-  const { products, isLoading, error } = useStorefrontCatalog();
-  const dealsProducts = products.filter(
-    (p) => p.isDeal || (p.originalPrice && p.originalPrice > p.price)
-  );
+  const [page, setPage] = useState(1);
+  const { products: dealsProducts, totalCount, isLoading, error, retry } = useCatalogPage({ deals: '1' }, page, true);
 
   const { addToCart } = useCart();
   const { toggleWishlist, isInWishlist } = useWishlist();
@@ -48,7 +47,7 @@ export default function DealsPage() {
         {/* Products Grid */}
         <div className="mb-6 flex items-center justify-between">
           <h2 className="font-serif text-2xl font-bold text-[#0c1b33]">
-            Special price listings ({dealsProducts.length})
+            Special price listings ({totalCount})
           </h2>
           <Link href="/shop" className="text-xs font-semibold text-[#c5a059] hover:underline">
             View All Catalog
@@ -121,6 +120,12 @@ export default function DealsPage() {
             );
           })}
         </div>}
+        {error && <button type="button" onClick={retry} className="mt-5 underline">Retry loading offers</button>}
+        {!error && page * 24 < totalCount && (
+          <button type="button" disabled={isLoading} onClick={() => setPage(value => value + 1)} className="mx-auto mt-6 block rounded-md border px-6 py-3 text-sm">
+            {isLoading ? 'Loading…' : 'Load more offers'}
+          </button>
+        )}
 
       </div>
     </div>

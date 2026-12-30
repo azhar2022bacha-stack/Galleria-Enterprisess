@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ConsignMerchantSummary } from '@/lib/consignMerchants';
 
@@ -25,7 +26,7 @@ export default function AdminUpdateAmountView() {
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch('/api/admin/owners?view=merchants', { cache: 'no-store', signal: controller.signal });
+        const response = await portalRead('/api/admin/owners?view=merchants', { signal: controller.signal });
         const data = await response.json();
         if (!response.ok || !Array.isArray(data.merchants)) throw new Error();
         if (!controller.signal.aborted) setSellers(data.merchants);

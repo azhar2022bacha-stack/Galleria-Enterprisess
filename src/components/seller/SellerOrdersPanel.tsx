@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { createPortal } from 'react-dom';
@@ -164,14 +165,17 @@ export function SellerOrdersPanel({
   // Load + live-sync with shared localStorage store & server persistence
   useEffect(() => {
     let active = true;
+    let pending = false;
     const refreshOrderOutcomes = async () => {
+      if (!active || pending || document.hidden) return;
+      pending = true;
       try {
         const notificationUrl = activeSellerInfo.email
           ? `/api/seller/notifications?email=${encodeURIComponent(activeSellerInfo.email)}`
           : '/api/seller/notifications';
         const [response, notificationsResponse] = await Promise.all([
-          fetch('/api/consign/disputes?scope=seller', { cache: 'no-store' }),
-          fetch(notificationUrl, { cache: 'no-store' }),
+          portalRead('/api/consign/disputes?scope=seller'),
+          portalRead(notificationUrl),
         ]);
         const [result, notificationsResult] = await Promise.all([
           response.json(),
@@ -206,6 +210,8 @@ export function SellerOrdersPanel({
         setOutcomesLoaded(true);
       } catch {
         // Keep payment controls closed until the seller's current dispute statuses load.
+      } finally {
+        pending = false;
       }
     };
     const refresh = () => {
@@ -213,9 +219,12 @@ export function SellerOrdersPanel({
       setWallet(getWallet());
       void refreshOrderOutcomes();
     };
-    refresh();
+    setOrders(getOrders());
+    setWallet(getWallet());
     const syncNow = () => {
-      syncConsignOrdersFromServer(activeSellerInfo.email || undefined).then(refresh);
+      if (!document.hidden) void syncConsignOrdersFromServer(activeSellerInfo.email || undefined).then(() => {
+        if (active) refresh();
+      });
     };
     syncNow();
     const pollId = setInterval(syncNow, 15_000);

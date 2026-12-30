@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
@@ -85,11 +86,11 @@ export function SellerVerificationPanel({ notify }: SellerVerificationPanelProps
       } catch {}
     }
 
-    // Fetch existing KYC submission from /api/kyc?email=...
+    // Fetch existing KYC submission from /api/kyc?view=summary&email=...
     const fetchExistingKyc = async () => {
       let accountIsVerified = false;
       try {
-        const currentRes = await fetch('/api/seller/current', { cache: 'no-store' });
+        const currentRes = await portalRead('/api/seller/current');
         if (currentRes.status === 401 || currentRes.status === 403) {
           setKycStatus('Not verified');
           setDocType('National ID Card (NIC)');
@@ -120,7 +121,7 @@ export function SellerVerificationPanel({ notify }: SellerVerificationPanelProps
       }
 
       try {
-        const res = await fetch(`/api/kyc?email=${encodeURIComponent(emailToQuery)}`, { cache: 'no-store' });
+        const res = await portalRead(`/api/kyc?email=${encodeURIComponent(emailToQuery)}`);
         if (res.status === 401 || res.status === 403) {
           setKycStatus(accountIsVerified ? 'Verified' : 'Not verified');
           if (accountIsVerified) {

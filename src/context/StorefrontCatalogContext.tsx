@@ -1,7 +1,6 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { usePathname } from 'next/navigation';
 import type { CatalogCategory, CatalogProduct } from '@/lib/storefrontCatalogServer';
 
 type Catalog = { categories: CatalogCategory[]; products: CatalogProduct[]; total: number };
@@ -9,17 +8,17 @@ const emptyCatalog: Catalog = { categories: [], products: [], total: 0 };
 const StorefrontCatalogContext = createContext({ ...emptyCatalog, isLoading: true, error: '' });
 
 export function StorefrontCatalogProvider({ children, forceFull = false }: { children: ReactNode; forceFull?: boolean }) {
-  const pathname = usePathname();
-  const scope = !forceFull && (pathname === '/shop' || pathname?.startsWith('/product/')) ? 'index' : 'full';
+  const scope = forceFull ? 'full' : 'index';
   const [catalog, setCatalog] = useState(emptyCatalog);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
+    let loadedAt = 0;
     let request: AbortController | undefined;
     async function refresh() {
-      if (request) return;
+      if (request || Date.now() - loadedAt < 15000) return;
       const controller = new AbortController();
       request = controller;
       const timeout = setTimeout(() => controller.abort(), 12000);
@@ -28,6 +27,7 @@ export function StorefrontCatalogProvider({ children, forceFull = false }: { chi
         if (!response.ok) throw new Error('Catalog request failed.');
         const data = await response.json();
         if (!active) return;
+        loadedAt = Date.now();
         setCatalog({ categories: data.categories, products: data.products ?? [], total: data.total });
         setError('');
       } catch {

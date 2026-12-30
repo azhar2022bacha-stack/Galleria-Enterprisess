@@ -11,7 +11,7 @@ export interface MyProductItem {
   category: string;
   stock: string;
   price: number;
-  status: 'Published' | 'Draft' | 'Low Stock' | 'Out of Stock';
+  status: string;
   addedDate: string;
   image: string;
 }
@@ -60,7 +60,7 @@ export const MyProductsCatalog: React.FC<MyProductsCatalogProps> = ({
       category: p.category || 'Storehouse',
       stock: typeof p.stock === 'number' ? `${p.stock} units` : (p.stock || '100 units'),
       price: p.price,
-      status: 'Published',
+      status: p.status || 'Published',
       addedDate: p.addedDate || new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
       image: p.image || '/images/my-products/d-mannose.png',
     }));
@@ -401,7 +401,7 @@ export const MyProductsCatalog: React.FC<MyProductsCatalogProps> = ({
 
                       {/* STATUS */}
                       <td className="py-3 px-4 whitespace-nowrap">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-[#e8f6f0] text-[#1c9e77] border border-[#c4e8dc]">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold border ${p.status === 'Published' || p.status === 'In Stock' ? 'bg-[#e8f6f0] text-[#1c9e77] border-[#c4e8dc]' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>
                           {p.status}
                         </span>
                       </td>

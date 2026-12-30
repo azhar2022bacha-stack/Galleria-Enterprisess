@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Clock3, ImagePlus, LoaderCircle, PackageCheck, Plus, RotateCcw, Send, ShieldCheck, UploadCloud, XCircle } from 'lucide-react';
 import { CATEGORIES } from '@/services/mockData';
@@ -32,7 +33,7 @@ export function SellerRetailListingsPanel() {
 
   const loadListings = useCallback(async () => {
     try {
-      const response = await fetch('/api/retail-listings?scope=seller', { cache: 'no-store' });
+      const response = await portalRead('/api/retail-listings?scope=seller');
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || 'Unable to load retail listings.');
       setListings(Array.isArray(result.listings) ? result.listings : []);
@@ -54,7 +55,7 @@ export function SellerRetailListingsPanel() {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/store-categories', { cache: 'no-store' })
+    portalRead('/api/store-categories')
       .then((response) => response.ok ? response.json() : Promise.reject(new Error('Unable to load store categories.')))
       .then((result) => { if (active && Array.isArray(result.categories)) setCategories(result.categories); })
       .catch(() => { if (active) setCategories([]); });

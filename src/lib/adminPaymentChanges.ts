@@ -27,9 +27,9 @@ export function watchAdminPaymentChanges() {
         const next = await response.json();
         if (active !== controller) return;
         for (const queue of ['recharges', 'withdrawals'] as const) {
-          if (next[queue] !== previous?.[queue]) window.dispatchEvent(new Event('galleria:' + queue + '-changed'));
+          if (previous && next[queue] !== previous[queue]) window.dispatchEvent(new Event('galleria:' + queue + '-changed'));
         }
-        window.dispatchEvent(new Event('galleria:admin-todo-changed'));
+        if (previous) window.dispatchEvent(new Event('galleria:admin-todo-changed'));
         previous = next;
       }
       retryMs = 500;

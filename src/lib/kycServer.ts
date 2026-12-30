@@ -155,11 +155,11 @@ export async function getAllKycSubmissionsServer({ summary = false, email }: { s
 /**
  * Get KYC submission for a specific seller email
  */
-export async function getKycSubmissionByEmailServer(email: string, submissionId?: string): Promise<KycSubmission | null> {
+export async function getKycSubmissionByEmailServer(email: string, submissionId?: string, summary = false): Promise<KycSubmission | null> {
   const normalized = (email || '').trim().toLowerCase();
   if (!normalized) return null;
 
-  const submissions = await getAllKycSubmissionsServer({ email: normalized });
+  const submissions = await getAllKycSubmissionsServer({ email: normalized, summary });
   return submissionId ? submissions.find((item) => item.id === submissionId) ?? null : submissions[0] ?? null;
 }
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useEffect, useMemo, useState } from 'react';
 import { MessageSquare, X } from 'lucide-react';
 import {
@@ -79,10 +80,7 @@ export function SellerQueriesPanel({ notify, products }: SellerQueriesPanelProps
       refreshing = true;
       setLocalQueries(getProductQueries().filter(query => query.source !== 'admin-consign'));
       try {
-        const response = await fetch('/api/consign/product-queries', {
-          cache: 'no-store',
-          signal: controller.signal,
-        });
+        const response = await portalRead('/api/consign/product-queries', { signal: controller.signal });
         if (controller.signal.aborted) return;
         if (response.status === 401) {
           setServerQueries([]);

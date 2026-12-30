@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useState, useEffect } from 'react';
 import { Copy, Check, Users, Sparkles, Mail, Store, ChevronRight, Calendar } from 'lucide-react';
 import {
@@ -29,7 +30,7 @@ export function AdminInvitesView({ notify }: AdminInvitesViewProps) {
   // Fetch latest codes from persistent server API
   const fetchCodes = async () => {
     try {
-      const res = await fetch('/api/invites');
+      const res = await portalRead('/api/invites');
       const data = await res.json();
       if (Array.isArray(data.codes)) {
         setCodes(data.codes);

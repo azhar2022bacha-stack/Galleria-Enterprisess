@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Clock3, PackageOpen, RefreshCw, Search } from 'lucide-react';
 import { CONSIGN_ORDERS_STORAGE_KEY } from '@/lib/sellerOrders';
@@ -107,7 +108,7 @@ export function AdminSellerTrackerView() {
     const loadOrders = async () => {
       const localOrders = readLocalOrders();
       try {
-        const response = await fetch('/api/consign/orders', { cache: 'no-store' });
+        const response = await portalRead('/api/consign/orders');
         if (!response.ok) throw new Error('Could not load consign orders.');
         const data = await response.json();
         if (!data?.success || !Array.isArray(data.orders)) throw new Error('Could not load consign orders.');

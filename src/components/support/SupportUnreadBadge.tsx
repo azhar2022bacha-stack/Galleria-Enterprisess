@@ -1,4 +1,5 @@
 'use client';
+import { portalRead } from '@/lib/portalRead';
 import { useEffect, useRef, useState } from 'react';
 
 export function SupportUnreadBadge({ admin = false }: { admin?: boolean }) {
@@ -25,7 +26,7 @@ export function SupportUnreadBadge({ admin = false }: { admin?: boolean }) {
         }
         const query = new URLSearchParams({ summary: '1' });
         if (!admin) query.set('email', email);
-        const response = await fetch(`/api/support?${query}`, { cache: 'no-store' });
+        const response = await portalRead(`/api/support?${query}`);
         if (!response.ok) return;
         const data = await response.json();
         if (stopped) return;

@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import { useEffect, useMemo, useState } from 'react';
 import { ShieldAlert, ShieldCheck, X } from 'lucide-react';
 
@@ -24,7 +25,7 @@ export default function AdminSuspendAccountView() {
     const controller = new AbortController();
     void (async () => {
       try {
-        const response = await fetch('/api/admin/suspend-account', { cache: 'no-store', signal: controller.signal });
+        const response = await portalRead('/api/admin/suspend-account', { signal: controller.signal });
         const data = await response.json();
         if (!response.ok || !Array.isArray(data.sellers)) throw new Error(data.error || 'Could not load seller accounts.');
         if (!controller.signal.aborted) setSellers(data.sellers);

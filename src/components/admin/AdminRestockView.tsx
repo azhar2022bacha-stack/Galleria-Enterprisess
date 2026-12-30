@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Loader2, Package, Search, Store } from 'lucide-react';
 import { sendSellerNotification } from '@/lib/sellerNotifications';
@@ -115,20 +116,10 @@ export function AdminRestockView({ notify }: AdminRestockViewProps) {
       setLoading(true);
       setLoadError('');
       try {
-        const [ownersResponse, productsResponse] = await Promise.all([
-          fetch('/api/admin/owners', { cache: 'no-store' }),
-          fetch('/api/seller/products', { cache: 'no-store' }),
-        ]);
-        const [ownersResult, productsResult] = await Promise.all([
-          ownersResponse.json(),
-          productsResponse.json(),
-        ]);
-
+        const ownersResponse = await portalRead('/api/admin/owners?view=summary');
+        const ownersResult = await ownersResponse.json();
         if (!ownersResponse.ok || !ownersResult?.success) {
           throw new Error(ownersResult?.error || 'Unable to load platform sellers.');
-        }
-        if (!productsResponse.ok || !productsResult?.success) {
-          throw new Error(productsResult?.error || 'Unable to load seller product records.');
         }
 
         if (!active) return;
@@ -149,7 +140,7 @@ export function AdminRestockView({ notify }: AdminRestockViewProps) {
           .sort((left: RestockSellerItem, right: RestockSellerItem) => left.name.localeCompare(right.name));
 
         setSellers(nextSellers);
-        setProductsBySeller(normalizeProductMap(productsResult.data));
+
       } catch (error) {
         if (active) setLoadError(error instanceof Error ? error.message : 'Unable to load restock data.');
       } finally {
@@ -160,6 +151,28 @@ export function AdminRestockView({ notify }: AdminRestockViewProps) {
     void loadRestockData();
     return () => { active = false; };
   }, [reloadKey]);
+
+  const [stockError, setStockError] = useState('');
+  const [loadedSeller, setLoadedSeller] = useState('');
+  useEffect(() => {
+    setLoadedSeller('');
+    setStockError('');
+    if (!selectedSellerEmail) return;
+    const controller = new AbortController();
+    const email = selectedSellerEmail.trim().toLowerCase();
+    void portalRead('/api/seller/products?email=' + encodeURIComponent(email), { signal: controller.signal })
+      .then(async response => {
+        const result = await response.json();
+        if (!response.ok || !result.success || !Array.isArray(result.products)) throw new Error('Could not load inventory.');
+        if (controller.signal.aborted) return;
+        setProductsBySeller(normalizeProductMap({ [email]: result.products }));
+        setLoadedSeller(selectedSellerEmail);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setStockError('Could not load this seller’s inventory. Please refresh.');
+      });
+    return () => controller.abort();
+  }, [selectedSellerEmail, reloadKey]);
 
   const filteredSellers = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -291,7 +304,9 @@ export function AdminRestockView({ notify }: AdminRestockViewProps) {
             {!loading && searchQuery.trim() && filteredSellers.length === 0 && sellers.length > 0 && <p className="text-xs text-gray-500">No sellers match this search.</p>}
           </div>
 
-          {selectedSeller && (
+          {stockError && <p role="alert" className="mt-4 text-sm text-red-700">{stockError} <button type="button" className="underline" onClick={() => setReloadKey(key => key + 1)}>Try again</button></p>}
+          {selectedSeller && !stockError && loadedSeller !== selectedSellerEmail && <p role="status" className="mt-4 text-sm">Loading inventory…</p>}
+          {selectedSeller && loadedSeller === selectedSellerEmail && (
             <div className="mt-8 pt-6 border-t border-gray-100 space-y-6 animate-fadeIn">
               <div className="bg-[#fbfbfc] border border-gray-200/90 rounded-xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-3">

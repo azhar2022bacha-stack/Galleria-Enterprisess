@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import { CRYPTO_WITHDRAW_METHODS } from '@/lib/depositMethods';
 import React, { useEffect, useState } from 'react';
 import {
@@ -130,7 +131,7 @@ export function SellerWalletPanel({
     let active = true;
     const refreshCryptoAddresses = async () => {
       try {
-        const response = await fetch('/api/receiving-addresses?scope=seller', { cache: 'no-store' });
+        const response = await portalRead('/api/receiving-addresses?scope=seller');
         const data = await response.json();
         if (!response.ok || data?.success === false) throw new Error(data?.error || 'Unable to load receiving addresses.');
         if (active) {

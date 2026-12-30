@@ -1,7 +1,8 @@
+import { catalogResponse } from '@/lib/catalogResponse';
 import { NextResponse } from 'next/server';
 import { createHash, randomUUID } from 'crypto';
 import { getRequestAdmin } from '@/lib/adminSession';
-import { filterPublishedRetailListings, readRetailListings, RetailListingsChangedError, writeRetailListingsAtomically } from '@/lib/retailListingsServer';
+import { filterPublishedRetailListings, readCatalogSnapshot, readRetailListings, RetailListingsChangedError, writeRetailListingsAtomically } from '@/lib/retailListingsServer';
 import type { RetailListing } from '@/lib/retailListings';
 import { getStoreCategories } from '@/lib/storeCategoriesServer';
 import { getRequestSellerEmail } from '@/lib/sellerSession';
@@ -74,8 +75,44 @@ function validateListing(body: any): string | null {
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const scope = searchParams.get('scope') || 'public';
-  const listings = await readRetailListings();
+  const privateList = (value: unknown) => catalogResponse(request, value, true);
+  if (scope === 'admin') {
+    if (!await getRequestAdmin(request)) return NextResponse.json({ success: false, error: 'Admin sign-in is required.' }, { status: 401 });
+    const { listings } = await readCatalogSnapshot();
+    if (searchParams.get('view') === 'pending') {
+      const pending = listings.filter(item => item.status === 'pending' || item.pendingChanges);
+      return privateList({ success: true, listings: pending });
+    }
+    if (searchParams.get('view') === 'page') {
+      const category = searchParams.get('category') || 'all';
+      const subcategory = searchParams.get('subcategory') || 'all';
+      const search = (searchParams.get('query') || '').trim().toLowerCase();
+      let adminCatalogCount = 0;
+      const matches = listings.filter(listing => {
+        if (listing.sellerSlug === 'official-store-catalog') adminCatalogCount++;
+        const item = listing.pendingChanges ? { ...listing, ...listing.pendingChanges } : listing;
+        if (category !== 'all' && item.categorySlug !== category) return false;
+        if (subcategory !== 'all' && item.subcategorySlug !== subcategory) return false;
+        return !search || [item.title, item.sku, item.upc, item.category, item.subcategory, item.brand || item.sellerName, item.model]
+          .some(value => String(value ?? '').toLowerCase().includes(search));
+      });
+      const limit = 20;
+      const page = Math.min(Math.max(1, Math.ceil(matches.length / limit)), Math.max(1, Math.floor(Number(searchParams.get('page')) || 1)));
+      return privateList({
+        success: true, listings: matches.slice((page - 1) * limit, page * limit), page,
+        total: listings.length, filteredCount: matches.length, adminCatalogCount,
+      });
+    }
+    return privateList({ success: true, listings });
+  }
 
+  if (scope === 'seller') {
+    const sellerEmail = getRequestSellerEmail(request);
+    if (!sellerEmail) return NextResponse.json({ success: false, error: 'Seller sign-in is required.' }, { status: 401 });
+    const { listings } = await readCatalogSnapshot();
+    return privateList({ success: true, listings: listings.filter(item => item.sellerEmail === sellerEmail) });
+  }
+  const { listings } = await readCatalogSnapshot();
   if (scope === 'public') {
     return NextResponse.json({ success: true, listings: filterPublishedRetailListings(listings)
       .map(({ sellerEmail: _sellerEmail, rejectionNote: _rejectionNote, pendingChanges: _pendingChanges, ...item }) => item) });
@@ -92,17 +129,6 @@ export async function GET(request: Request) {
     return NextResponse.json({ success: true, listings: storeListings });
   }
 
-  const admin = await getRequestAdmin(request);
-  if (scope === 'admin') {
-    if (!admin) return NextResponse.json({ success: false, error: 'Admin sign-in is required.' }, { status: 401 });
-    return NextResponse.json({ success: true, listings });
-  }
-
-  const sellerEmail = getRequestSellerEmail(request);
-  if (scope === 'seller' && sellerEmail) {
-    return NextResponse.json({ success: true, listings: listings.filter((item) => item.sellerEmail === sellerEmail) });
-  }
-  if (scope === 'seller') return NextResponse.json({ success: false, error: 'Seller sign-in is required.' }, { status: 401 });
   return NextResponse.json({ success: false, error: 'Unsupported listing scope.' }, { status: 400 });
 }
 

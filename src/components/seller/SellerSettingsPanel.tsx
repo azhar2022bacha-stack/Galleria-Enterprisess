@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ProfilePhotoEditor } from '@/components/support/ProfilePhotoEditor';
@@ -64,7 +65,7 @@ export function SellerSettingsPanel({ onOpenNotifications, onShopSettingsSaved, 
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch('/api/seller/shop-settings', { cache: 'no-store', signal: controller.signal })
+    portalRead('/api/seller/shop-settings', { signal: controller.signal })
       .then(getResponseData)
       .then(({ settings }) => {
         if (controller.signal.aborted) return;

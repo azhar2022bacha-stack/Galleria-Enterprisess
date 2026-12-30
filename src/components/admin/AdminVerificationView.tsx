@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useState, useEffect } from 'react';
 import {
   RotateCw,
@@ -56,7 +57,7 @@ export function AdminVerificationView({ notify }: AdminVerificationViewProps) {
   const fetchSubmissions = async (silent = false) => {
     try {
       if (!silent) setIsRefreshing(true);
-      const res = await fetch('/api/kyc?view=summary', { cache: 'no-store' });
+      const res = await portalRead('/api/kyc?view=summary');
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.submissions)) {
@@ -182,7 +183,7 @@ export function AdminVerificationView({ notify }: AdminVerificationViewProps) {
     if (item.source !== 'seller-registration' && !item.frontImage) {
       try {
         const params = new URLSearchParams({ email: item.sellerEmail, submissionId: item.id });
-        const response = await fetch('/api/kyc?' + params, { cache: 'no-store' });
+        const response = await portalRead('/api/kyc?' + params);
         const data = await response.json();
         if (!response.ok || !data.success || !data.submission) throw new Error('Could not load the verification document.');
         submission = data.submission;

@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlignLeft, ArrowUpRight, BadgeCheck, Building2, CheckCircle2, Clock3, ExternalLink,
@@ -76,7 +77,7 @@ export function AdminSiteSettingsView({ notify }: { notify?: (message: string) =
     setLoading(true);
     setError('');
     try {
-      const response = await fetch('/api/website-info', { cache: 'no-store' });
+      const response = await portalRead('/api/website-info');
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || 'Unable to load website information.');
       setSettings({ ...DEFAULT_WEBSITE_INFO, ...result.settings });

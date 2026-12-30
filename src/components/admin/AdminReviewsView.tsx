@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, LoaderCircle, MessageSquareText, RefreshCw, ShieldCheck, Star, EyeOff } from 'lucide-react';
 import type { ProductReviewRecord } from '@/lib/productReviews';
@@ -17,7 +18,7 @@ export function AdminReviewsView({ notify }: AdminReviewsViewProps) {
   const load = useCallback(async () => {
     setError('');
     try {
-      const response = await fetch('/api/product-reviews?scope=admin', { cache: 'no-store' });
+      const response = await portalRead('/api/product-reviews?scope=admin');
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || 'Unable to load product reviews.');
       setReviews(Array.isArray(result.reviews) ? result.reviews : []);

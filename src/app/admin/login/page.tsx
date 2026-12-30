@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-react';
@@ -8,6 +9,7 @@ type SetupStatus = { setupRequired: boolean; setupAllowed: boolean; email: strin
 
 export default function AdminLoginPage() {
   const router = useRouter();
+  const [attempt, setAttempt] = useState(0);
   const [setupStatus, setSetupStatus] = useState<SetupStatus | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -20,12 +22,13 @@ export default function AdminLoginPage() {
     let cancelled = false;
     const checkSessionAndSetup = async () => {
       try {
-        const sessionResponse = await fetch('/api/admin/auth/session', { cache: 'no-store' });
+        const sessionResponse = await portalRead('/api/admin/auth/session');
+        if (cancelled) return;
         if (sessionResponse.ok) {
           router.replace('/admin');
           return;
         }
-        const response = await fetch('/api/admin/auth/setup-status', { cache: 'no-store' });
+        const response = await portalRead('/api/admin/auth/setup-status');
         const data = await response.json();
         if (!response.ok || !data.success) throw new Error(data.error || 'Could not check admin setup.');
         if (cancelled) return;
@@ -36,7 +39,7 @@ export default function AdminLoginPage() {
     };
     void checkSessionAndSetup();
     return () => { cancelled = true; };
-  }, [router]);
+  }, [router, attempt]);
 
   const isSetup = setupStatus?.setupRequired && setupStatus.setupAllowed;
 
@@ -57,7 +60,6 @@ export default function AdminLoginPage() {
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.error || 'Unable to sign in.');
       router.replace('/admin');
-      router.refresh();
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Unable to sign in. Please try again.');
     } finally {
@@ -136,6 +138,7 @@ export default function AdminLoginPage() {
               </form>
             )}
 
+            {error && !setupStatus && <button className="mt-3 underline" type="button" onClick={() => { setError(''); setAttempt(value => value + 1); }}>Retry connection</button>}
             <p className="mt-8 text-center text-[11px] leading-5 text-slate-400">Admin sessions expire after 8 hours. Never share your password with another person.</p>
           </div>
         </section>

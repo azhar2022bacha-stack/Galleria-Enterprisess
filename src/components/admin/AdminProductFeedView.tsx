@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -329,7 +330,7 @@ export function AdminProductFeedView({ notify }: { notify?: (message: string) =>
     setRefreshingCategories(true);
     setCategoryLoadError('');
     try {
-      const response = await fetch('/api/admin/product-feed/categories', { cache: 'no-store' });
+      const response = await portalRead('/api/admin/product-feed/categories');
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !Array.isArray(payload.mainStoreCategories) || !Array.isArray(payload.storehouseCategories)) {
         throw new Error(payload.error || 'Could not load catalog categories.');

@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import { RejectionReasonDialog } from './RejectionReasonDialog';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { RefreshCw, Search, CheckCircle2, XCircle } from 'lucide-react';
@@ -37,7 +38,7 @@ async function loadWithdrawalRecords(): Promise<WithdrawalRecord[]> {
 
   const records: WithdrawalRecord[] = [];
   const seen = new Set<string>();
-  const response = await fetch('/api/admin/withdrawals', {cache:'no-store'});
+  const response = await portalRead('/api/admin/withdrawals');
   if (!response.ok) throw Error('Unable to load withdrawal requests.');
   const {withdrawals} = await response.json();
   for (const row of withdrawals) {
@@ -149,7 +150,7 @@ export function AdminWithdrawalsView({ notify }: AdminWithdrawalsViewProps) {
     const controller = new AbortController();
     async function loadNames() {
       try {
-        const response = await fetch('/api/admin/owners?view=summary', { cache: 'no-store', signal: controller.signal });
+        const response = await portalRead('/api/admin/owners?view=summary', { signal: controller.signal });
         if (!response.ok) return;
         const { owners } = await response.json();
         if (Array.isArray(owners) && !controller.signal.aborted) {
@@ -201,7 +202,7 @@ export function AdminWithdrawalsView({ notify }: AdminWithdrawalsViewProps) {
   useEffect(() => {
     const refresh = () => { if (!document.hidden) void refreshWithdrawals(); };
     refresh();
-    const retryTimer = window.setInterval(() => { if (refreshState.current.retry) refresh(); }, 750);
+    const retryTimer = window.setInterval(() => { if (refreshState.current.retry) refresh(); }, 5000);
     const changed = () => { if (!document.hidden) void refreshWithdrawals(true); };
     window.addEventListener('galleria:withdrawals-changed', changed);
     window.addEventListener('focus', refresh);

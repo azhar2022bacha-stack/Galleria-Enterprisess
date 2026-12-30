@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import { useDismissMenusOnOutsideClick } from '@/hooks/useDismissMenusOnOutsideClick';
 import { SELLER_NOTIFICATIONS_CHANGED, sendSellerNotification } from '@/lib/sellerNotifications';
 import React, { useState, useEffect, useRef } from 'react';
@@ -17,6 +18,8 @@ import {
   subscribeToOrders,
   subscribeToSellerProducts,
   syncConsignOrdersFromServer,
+  cacheSellerProducts,
+  sellerProductRevision,
   getSellerProducts,
   saveSellerProducts,
   getCurrentPackageTier,
@@ -31,28 +34,24 @@ import { getEligibleDemoProducts } from '@/lib/mock-products';
 
 const formatUsd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format;
 
-const ViewSkeleton = () => (
-  <div className="w-full h-80 flex items-center justify-center">
-    <div className="w-6 h-6 border-2 border-gray-300 border-t-amber-500 rounded-full animate-spin"></div>
-  </div>
-);
+import { PanelLoading, PortalPanel } from '@/components/common/PortalPanel';
 
-const StorehouseCatalog = dynamic(() => import('@/components/seller/StorehouseCatalog').then((m) => m.StorehouseCatalog), { ssr: false, loading: () => <ViewSkeleton /> });
-const MyProductsCatalog = dynamic(() => import('@/components/seller/MyProductsCatalog').then((m) => m.MyProductsCatalog), { ssr: false, loading: () => <ViewSkeleton /> });
-const SellerRetailListingsPanel = dynamic(() => import('@/components/seller/SellerRetailListingsPanel').then((m) => m.SellerRetailListingsPanel), { ssr: false, loading: () => <ViewSkeleton /> });
-const SellerRetailOrdersPanel = dynamic(() => import('@/components/seller/SellerRetailOrdersPanel').then((m) => m.SellerRetailOrdersPanel), { ssr: false, loading: () => <ViewSkeleton /> });
-const SellerOrdersPanel = dynamic(() => import('@/components/seller/SellerOrdersPanel').then((m) => m.SellerOrdersPanel), { ssr: false, loading: () => <ViewSkeleton /> });
-const SellerOrderTrackerPanel = dynamic(() => import('@/components/seller/SellerOrderTrackerPanel').then((m) => m.SellerOrderTrackerPanel), { ssr: false, loading: () => <ViewSkeleton /> });
-const SellerWalletPanel = dynamic(() => import('@/components/seller/SellerWalletPanel').then((m) => m.SellerWalletPanel), { ssr: false, loading: () => <ViewSkeleton /> });
-const SellerCommissionPanel = dynamic(() => import('@/components/seller/SellerCommissionPanel').then((m) => m.SellerCommissionPanel), { ssr: false, loading: () => <ViewSkeleton /> });
-const SellerRefundsPanel = dynamic(() => import('@/components/seller/SellerRefundsPanel').then((m) => m.SellerRefundsPanel), { ssr: false, loading: () => <ViewSkeleton /> });
-const SellerDisputesPanel = dynamic(() => import('@/components/seller/SellerDisputesPanel').then((m) => m.SellerDisputesPanel), { ssr: false, loading: () => <ViewSkeleton /> });
-const SellerQueriesPanel = dynamic(() => import('@/components/seller/SellerQueriesPanel').then((m) => m.SellerQueriesPanel), { ssr: false, loading: () => <ViewSkeleton /> });
-const SellerPackagePanel = dynamic(() => import('@/components/seller/SellerPackagePanel').then((m) => m.SellerPackagePanel), { ssr: false, loading: () => <ViewSkeleton /> });
-const SellerNotificationsPanel = dynamic(() => import('@/components/seller/SellerNotificationsPanel').then((m) => m.SellerNotificationsPanel), { ssr: false, loading: () => <ViewSkeleton /> });
-const SellerSupportPanel = dynamic(() => import('@/components/seller/SellerSupportPanel').then((m) => m.SellerSupportPanel), { ssr: false, loading: () => <ViewSkeleton /> });
-const SellerVerificationPanel = dynamic(() => import('@/components/seller/SellerVerificationPanel').then((m) => m.SellerVerificationPanel), { ssr: false, loading: () => <ViewSkeleton /> });
-const SellerSettingsPanel = dynamic(() => import('@/components/seller/SellerSettingsPanel').then((m) => m.SellerSettingsPanel), { ssr: false, loading: () => <ViewSkeleton /> });
+const StorehouseCatalog = dynamic(() => import('@/components/seller/StorehouseCatalog').then((m) => m.StorehouseCatalog), { ssr: false, loading: PanelLoading });
+const MyProductsCatalog = dynamic(() => import('@/components/seller/MyProductsCatalog').then((m) => m.MyProductsCatalog), { ssr: false, loading: PanelLoading });
+const SellerRetailListingsPanel = dynamic(() => import('@/components/seller/SellerRetailListingsPanel').then((m) => m.SellerRetailListingsPanel), { ssr: false, loading: PanelLoading });
+const SellerRetailOrdersPanel = dynamic(() => import('@/components/seller/SellerRetailOrdersPanel').then((m) => m.SellerRetailOrdersPanel), { ssr: false, loading: PanelLoading });
+const SellerOrdersPanel = dynamic(() => import('@/components/seller/SellerOrdersPanel').then((m) => m.SellerOrdersPanel), { ssr: false, loading: PanelLoading });
+const SellerOrderTrackerPanel = dynamic(() => import('@/components/seller/SellerOrderTrackerPanel').then((m) => m.SellerOrderTrackerPanel), { ssr: false, loading: PanelLoading });
+const SellerWalletPanel = dynamic(() => import('@/components/seller/SellerWalletPanel').then((m) => m.SellerWalletPanel), { ssr: false, loading: PanelLoading });
+const SellerCommissionPanel = dynamic(() => import('@/components/seller/SellerCommissionPanel').then((m) => m.SellerCommissionPanel), { ssr: false, loading: PanelLoading });
+const SellerRefundsPanel = dynamic(() => import('@/components/seller/SellerRefundsPanel').then((m) => m.SellerRefundsPanel), { ssr: false, loading: PanelLoading });
+const SellerDisputesPanel = dynamic(() => import('@/components/seller/SellerDisputesPanel').then((m) => m.SellerDisputesPanel), { ssr: false, loading: PanelLoading });
+const SellerQueriesPanel = dynamic(() => import('@/components/seller/SellerQueriesPanel').then((m) => m.SellerQueriesPanel), { ssr: false, loading: PanelLoading });
+const SellerPackagePanel = dynamic(() => import('@/components/seller/SellerPackagePanel').then((m) => m.SellerPackagePanel), { ssr: false, loading: PanelLoading });
+const SellerNotificationsPanel = dynamic(() => import('@/components/seller/SellerNotificationsPanel').then((m) => m.SellerNotificationsPanel), { ssr: false, loading: PanelLoading });
+const SellerSupportPanel = dynamic(() => import('@/components/seller/SellerSupportPanel').then((m) => m.SellerSupportPanel), { ssr: false, loading: PanelLoading });
+const SellerVerificationPanel = dynamic(() => import('@/components/seller/SellerVerificationPanel').then((m) => m.SellerVerificationPanel), { ssr: false, loading: PanelLoading });
+const SellerSettingsPanel = dynamic(() => import('@/components/seller/SellerSettingsPanel').then((m) => m.SellerSettingsPanel), { ssr: false, loading: PanelLoading });
 
 const SELLER_PANEL_BY_TAB: Record<string, unknown> = {
   storehouse: StorehouseCatalog,
@@ -151,6 +150,8 @@ interface ProductItem {
   pricePerKg: number;
   minOrderKg: number;
   stockBags: number;
+  stock?: string | number;
+  price?: number;
   status: 'In Stock' | 'Low Stock' | 'Out of Stock';
   image?: string;
   addedDate?: string;
@@ -340,7 +341,10 @@ export default function SellerDashboardPage() {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const tab = params.get('tab');
-      if (tab) setActiveNav(tab);
+      if (tab && Object.hasOwn(SELLER_PANEL_BY_TAB, tab)) {
+        prefetchSellerTab(tab);
+        setActiveNav(tab);
+      }
     }
     setNavigationReady(true);
   }, []);
@@ -395,7 +399,7 @@ export default function SellerDashboardPage() {
       if (!active || inFlight || document.visibilityState === 'hidden') return;
       inFlight = true;
       try {
-        const response = await fetch('/api/seller/account-restriction', { cache: 'no-store' });
+        const response = await portalRead('/api/seller/account-restriction');
         if (!response.ok) return;
         const data = await response.json();
         if (active) {
@@ -450,7 +454,7 @@ export default function SellerDashboardPage() {
       if (!email) return;
       requestInFlight = true;
       try {
-        const response = await fetch(`/api/seller/notifications?email=${encodeURIComponent(email)}`, { cache: 'no-store' });
+        const response = await portalRead(`/api/seller/notifications?email=${encodeURIComponent(email)}`);
         if (!response.ok) return;
         const data = await response.json();
         const notifications = Array.isArray(data.notifications) ? data.notifications : [];
@@ -513,6 +517,8 @@ export default function SellerDashboardPage() {
 
   useEffect(() => {
     let activeEmail = '';
+    let lastProducts: { email: string; etag: string; revision: number } | undefined;
+    let disposed = false;
     let requestInFlight = false;
     // 1. Immediate local load from localStorage / settings
     if (typeof window !== 'undefined') {
@@ -555,12 +561,18 @@ export default function SellerDashboardPage() {
 
     // 2. Fetch authenticated seller from database & poll for admin approval
     const fetchSellerData = async () => {
-      if (requestInFlight || document.visibilityState === 'hidden') return;
+      if (disposed || requestInFlight || document.visibilityState === 'hidden') return;
       requestInFlight = true;
       try {
-        const res = await fetch('/api/seller/current', { cache: 'no-store' });
+        const res = await portalRead('/api/seller/current');
+        if (disposed) return;
+        if (res.status === 401) {
+          router.replace('/seller?mode=signin');
+          return;
+        }
         if (res.ok) {
           const data = await res.json();
+          if (disposed) return;
           if (data.success && data.seller) {
             const st = (data.seller.status || 'review').toLowerCase();
             const idSt = data.seller.idStatus || 'No ID uploaded';
@@ -598,34 +610,30 @@ export default function SellerDashboardPage() {
             const finalEmail = data.seller.email || activeEmail;
             if (finalEmail) {
               currentEmailRef.current = finalEmail;
-              const loadedProds = getSellerProducts<ProductItem>(finalEmail);
-              if (loadedProds.length > 0 || productsRef.current.length === 0) {
-                setProducts(loadedProds);
-                setAddedStorehouseIds(loadedProds.map((p) => p.id));
-              }
               if (data.seller.accountSuspension?.status !== 'suspended') {
                 try {
-                  const { pending, revision } = bulkProductWritesRef.current;
-                  const savedResponse = await fetch(`/api/seller/products?email=${encodeURIComponent(finalEmail)}`, { cache: 'no-store' });
+                  const revision = sellerProductRevision(finalEmail);
+                  const headers: Record<string, string> = {};
+                  if (lastProducts && lastProducts.email === finalEmail && lastProducts.revision === revision && lastProducts.etag) {
+                    headers['If-None-Match'] = lastProducts.etag;
+                  }
+                  const savedResponse = await portalRead('/api/seller/products?email=' + encodeURIComponent(finalEmail), { headers });
                   if (savedResponse.ok) {
                     const savedPayload = await savedResponse.json();
-                    if (!pending && revision === bulkProductWritesRef.current.revision
-                      && savedPayload.authoritative && Array.isArray(savedPayload.products)) {
+                    if (!disposed && revision !== null && revision === sellerProductRevision(finalEmail)
+                      && !bulkProductWritesRef.current.pending && savedPayload.authoritative && Array.isArray(savedPayload.products)) {
                       const savedProducts = savedPayload.products as ProductItem[];
-                      const savedIds = new Set(savedProducts.map((product) => product.id));
-                      const localIds = new Set(loadedProds.map((product) => product.id));
-                      const sameIds = savedIds.size === localIds.size && Array.from(localIds).every((id) => savedIds.has(id));
-                      if (!sameIds) {
-                        setProducts(savedProducts);
-                        setAddedStorehouseIds(savedProducts.map((product) => product.id));
-                        saveSellerProducts(savedProducts, finalEmail);
-                      }
+                      lastProducts = { email: finalEmail, revision, etag: savedResponse.headers.get('ETag') || '' };
+                      setProducts(savedProducts);
+                      setAddedStorehouseIds(savedProducts.map(product => product.id));
+                      cacheSellerProducts(savedProducts, finalEmail);
                     }
                   }
                 } catch { /* Keep the current local catalog if the product sync is offline. */ }
               }
             }
 
+            if (disposed) return;
             if (typeof window !== 'undefined') {
               localStorage.setItem(
                 'galleria_active_seller',
@@ -676,13 +684,14 @@ export default function SellerDashboardPage() {
     );
 
   return () => {
+      disposed = true;
       clearInterval(pollInterval);
       window.removeEventListener('focus', fetchSellerData);
       document.removeEventListener('visibilitychange', fetchSellerData);
       unsub();
       unsubscribeProducts();
     };
-  }, []);
+  }, [router]);
 
   const [shopSettings, setShopSettings] = useState<ShopSettings | null>(null);
 
@@ -690,7 +699,7 @@ export default function SellerDashboardPage() {
     const controller = new AbortController();
     async function loadShopSettings() {
       try {
-        const response = await fetch('/api/seller/shop-settings', { cache: 'no-store', signal: controller.signal });
+        const response = await portalRead('/api/seller/shop-settings', { signal: controller.signal });
         if (!response.ok) return;
         const data = await response.json();
         if (data.success && !controller.signal.aborted) {
@@ -713,6 +722,8 @@ export default function SellerDashboardPage() {
 
   // Live orders + wallet from the shared seller order store (fed by storefront checkout and admin consign)
   const [liveOrders, setLiveOrders] = useState<SellerOrder[]>([]);
+  const ordersPanelVisible = useRef(false);
+  useEffect(() => { ordersPanelVisible.current = activeNav === 'orders' && !isAccountSuspended; }, [activeNav, isAccountSuspended]);
   const [walletBalance, setWalletBalance] = useState(0);
   useEffect(() => {
     const refresh = () => {
@@ -723,7 +734,7 @@ export default function SellerDashboardPage() {
     refresh();
     let syncInFlight = false;
     const syncOrders = () => {
-      if (syncInFlight || document.visibilityState === 'hidden') return;
+      if (ordersPanelVisible.current || syncInFlight || document.visibilityState === 'hidden') return;
       const e = currentEmailRef.current || merchantProfile.email || '';
       if (!e) return;
       syncInFlight = true;
@@ -988,7 +999,7 @@ export default function SellerDashboardPage() {
     stockBags: '',
   });
 
-  const notify = (msg: string) => {
+  const notify = React.useCallback((msg: string) => {
     if (notificationToastTimeoutRef.current) clearTimeout(notificationToastTimeoutRef.current);
     setShowNotificationToast(msg);
     const normalizedMessage = msg.trim().toLowerCase();
@@ -1026,7 +1037,7 @@ export default function SellerDashboardPage() {
       setShowNotificationToast(null);
       notificationToastTimeoutRef.current = null;
     }, isWalletReturnNotification ? 12_000 : isInsufficientBalanceWarning ? 5000 : 3500);
-  };
+  }, []);
 
   const viewMyPublicStore = async () => {
     const storeTab = window.open('about:blank', '_blank');
@@ -1036,7 +1047,7 @@ export default function SellerDashboardPage() {
     }
     storeTab.opener = null;
     try {
-      const response = await fetch('/api/seller/public-store?ownerLink=1', { cache: 'no-store' });
+      const response = await portalRead('/api/seller/public-store?ownerLink=1');
       const result = await response.json();
       if (!response.ok || !result?.success || !result?.store?.slug) {
         throw new Error(result?.error || 'Your public store is unavailable right now.');
@@ -1279,9 +1290,10 @@ export default function SellerDashboardPage() {
                   onFocus={() => { if (!isRestricted) prefetchSellerTab(item.id); }}
                   onClick={() => {
                     if (isRestricted) return;
+                    prefetchSellerTab(item.id);
                     setActiveNav(item.id);
                     setIsMobileNavOpen(false);
-                    notify(`Switched view to ${item.label}`);
+                    document.querySelector('[data-seller-main]')?.scrollTo({ top: 0 });
                   }}
                   className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-all text-left group ${
                     isActive
@@ -1481,6 +1493,7 @@ export default function SellerDashboardPage() {
 
         {/* Dynamic Content Views */}
         <main className="p-3 space-y-4 sm:p-6 sm:space-y-6">
+          <PortalPanel key={effectiveActiveNav}>
           {/* ======================= VIEW 1: DASHBOARD (SELLER COMMAND CENTER) ======================= */}
           {effectiveActiveNav === 'dashboard' && (
             <div className="space-y-5 animate-fadeIn">
@@ -1900,8 +1913,8 @@ export default function SellerDashboardPage() {
                 id: p.id,
                 title: p.title,
                 category: p.category,
-                price: p.pricePerKg,
-                stock: `${p.stockBags} units`,
+                price: Number(p.pricePerKg ?? p.price ?? 0),
+                stock: p.stockBags ?? p.stock ?? 'Not recorded',
                 image: p.image,
                 status: p.status,
                 addedDate: p.addedDate,
@@ -1978,6 +1991,7 @@ export default function SellerDashboardPage() {
               notify={notify}
             />
           )}
+          </PortalPanel>
         </main>
       </div>
 

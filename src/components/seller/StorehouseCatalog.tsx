@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { CATEGORIES } from '@/data/categories';
 import { STOREHOUSE_IMPORT_CATEGORIES } from '@/data/storehouseImportCategories';
@@ -121,7 +122,8 @@ async function requestStorehouseMix(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...filters, page, pageSize, snapshotId }),
     cache: 'no-store',
-    signal,
+    signal: typeof AbortSignal.any === 'function' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : signal,
   });
   if (response.status === 401) {
     throw new Error('Your seller sign-in has expired. Sign in again to load Storehouse products.');
@@ -157,9 +159,7 @@ function requestStorehouseCategory(categorySlug: string): Promise<CachedStorehou
 
   let request: Promise<CachedStorehouseCategory>;
   request = (async () => {
-    const response = await fetch(`/api/storehouse/catalog?category=${encodeURIComponent(categorySlug)}`, {
-      cache: 'no-store',
-    });
+    const response = await portalRead(`/api/storehouse/catalog?category=${encodeURIComponent(categorySlug)}`);
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
       if (response.status === 401) {
@@ -474,26 +474,7 @@ export const StorehouseCatalog: React.FC<StorehouseCatalogProps> = ({
   const [isVerifiedProductsLoading, setIsVerifiedProductsLoading] = useState(false);
   const [catalogLoadError, setCatalogLoadError] = useState('');
 
-  useEffect(() => {
-    if (!feedCategories.length) return;
-
-    let cancelled = false;
-    const categories = feedCategories.slice(0, 6);
-    const timer = setTimeout(async () => {
-      for (const { slug } of categories) {
-        if (cancelled || document.visibilityState === 'hidden') break;
-        const cached = getCachedStorehouseCategory(slug);
-        if (!cached || Date.now() - cached.fetchedAt >= STOREHOUSE_CATEGORY_CACHE_TTL) {
-          await requestStorehouseCategory(slug).catch(() => undefined);
-        }
-      }
-    }, 300);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [feedCategories]);
+  // Prefetch only the category the seller points to or focuses.
 
   const selectedFeedCategory = activeCategoryDefinition;
   const selectedFeedCategorySlug = selectedFeedCategory?.slug || '';
@@ -503,7 +484,7 @@ export const StorehouseCatalog: React.FC<StorehouseCatalogProps> = ({
   );
 
   useEffect(() => {
-    const refreshCategories = () => fetch('/api/storehouse/categories', { cache: 'no-store' })
+    const refreshCategories = () => portalRead('/api/storehouse/categories')
       .then(async (response) => {
         if (!response.ok) throw new Error('Storehouse categories are unavailable.');
         return response.json();
@@ -528,7 +509,7 @@ export const StorehouseCatalog: React.FC<StorehouseCatalogProps> = ({
         }
       })
       .catch(() => undefined);
-    const refreshCounts = () => fetch('/api/storehouse/catalog', { cache: 'no-store' })
+    const refreshCounts = () => portalRead('/api/storehouse/catalog')
       .then(async (response) => {
         if (!response.ok) throw new Error('Storehouse catalog counts are unavailable.');
         return response.json();

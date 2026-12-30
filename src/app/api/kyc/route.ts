@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
     }
 
     if (email) {
-      const submission = await getKycSubmissionByEmailServer(email, submissionId);
+      const submission = await getKycSubmissionByEmailServer(email, submissionId, searchParams.get('view') === 'summary');
       return NextResponse.json({
         success: true,
         submission,

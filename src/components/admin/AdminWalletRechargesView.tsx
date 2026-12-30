@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import { RejectionReasonDialog } from './RejectionReasonDialog';
 import { createPortal } from 'react-dom';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -92,7 +93,7 @@ export function AdminWalletRechargesView({ notify, initialStatus = 'Pending' }: 
     try {
       const headers: Record<string, string> = {};
       if (state.etag) headers['If-None-Match'] = state.etag;
-      const response = await fetch('/api/recharges?view=queue', {cache:'no-store', headers});
+      const response = await portalRead('/api/recharges?view=queue', { headers });
       if (response.status === 304) {
         if (version === state.version) state.retry = false;
         return;
@@ -122,7 +123,7 @@ export function AdminWalletRechargesView({ notify, initialStatus = 'Pending' }: 
   useEffect(() => {
     const refresh = () => { if (!document.hidden) void handleRefresh(); };
     refresh();
-    const retryTimer = window.setInterval(() => { if (refreshState.current.retry) refresh(); }, 750);
+    const retryTimer = window.setInterval(() => { if (refreshState.current.retry) refresh(); }, 5000);
     const changed = () => { if (!document.hidden) void handleRefresh(true); };
     window.addEventListener('galleria:recharges-changed', changed);
     window.addEventListener('focus', refresh);
@@ -138,7 +139,7 @@ export function AdminWalletRechargesView({ notify, initialStatus = 'Pending' }: 
   }, []);
   async function viewReceipt(id: string) {
     try {
-      const response = await fetch('/api/recharges?id=' + encodeURIComponent(id), { cache: 'no-store' });
+      const response = await portalRead('/api/recharges?id=' + encodeURIComponent(id));
       if (!response.ok) throw new Error();
       const receipt = (await response.json()).recharges?.[0]?.receipt;
       if (!receipt?.url) throw new Error();

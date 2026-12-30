@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Image as ImageIcon, X } from 'lucide-react';
@@ -83,7 +84,7 @@ export function SellerNotificationsPanel({ notify }: SellerNotificationsPanelPro
       } catch {}
       if (!email) {
         try {
-          const response = await fetch('/api/seller/current', { cache: 'no-store' });
+          const response = await portalRead('/api/seller/current');
           const data = await response.json();
           email = String(data?.seller?.email || '').trim().toLowerCase();
         } catch {}

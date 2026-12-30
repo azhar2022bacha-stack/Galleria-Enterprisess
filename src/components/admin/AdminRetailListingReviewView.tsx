@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Clock3, LoaderCircle, PackageCheck, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import type { RetailListing } from '@/lib/retailListings';
@@ -13,7 +14,7 @@ export function AdminRetailListingReviewView({ notify }: { notify?: (message: st
   const load = useCallback(async () => {
     setError('');
     try {
-      const response = await fetch('/api/retail-listings?scope=admin', { cache: 'no-store' });
+      const response = await portalRead('/api/retail-listings?scope=admin&view=pending');
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || 'Unable to load retail listings.');
       setListings(Array.isArray(result.listings) ? result.listings : []);

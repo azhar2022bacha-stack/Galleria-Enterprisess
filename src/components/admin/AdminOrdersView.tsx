@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import { fetchAdminConsignOrders } from '@/lib/adminConsignOrders';
 import React, { useState, useMemo, useEffect } from 'react';
 import { useDismissMenusOnOutsideClick } from '@/hooks/useDismissMenusOnOutsideClick';
@@ -102,7 +103,7 @@ export function AdminOrdersView({
       consignSyncInFlight = true;
       void Promise.all([
         fetchAdminConsignOrders(),
-        fetch('/api/consign/disputes', { cache: 'no-store' }),
+        portalRead('/api/consign/disputes'),
       ])
         .then(async ([ordersResult, disputesResponse]) => {
           const disputesResult = await disputesResponse.json();

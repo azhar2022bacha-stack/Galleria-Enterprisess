@@ -1,4 +1,5 @@
 import { sellerPackage } from '@/lib/sellerWalletAdjustmentsServer';
+import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getRequestAdmin } from '@/lib/adminSession';
 import { getRequestSellerEmail } from '@/lib/sellerSession';
@@ -24,16 +25,31 @@ export async function GET(request: Request) {
       const allMap = readAllSellerProductsMap();
       const normalizedEmail = email.trim().toLowerCase();
       const products = getSellerProductsByEmail(email, allMap);
-      return NextResponse.json({
+      const body = JSON.stringify({
         success: true,
         email,
         products,
         count: products.length,
         authoritative: Object.prototype.hasOwnProperty.call(allMap, normalizedEmail),
       });
+      const etag = 'W/"' + createHash('sha256').update(body).digest('base64url') + '"';
+      const headers = { 'Cache-Control': 'private, no-store', ETag: etag, Vary: 'Cookie' };
+      if (request.headers.get('if-none-match') === etag) return new NextResponse(null, { status: 304, headers });
+      return new NextResponse(body, { headers: { ...headers, 'Content-Type': 'application/json' } });
     }
 
     const allMap = readAllSellerProductsMap();
+    if (searchParams.get('view') === 'pending') {
+      const data = Object.fromEntries(Object.entries(allMap).map(([account, products]) => [
+        account,
+        Array.isArray(products) ? products.filter(product => {
+          const status = String(product?.status || '').trim().toLowerCase().replace(/[ _-]+/g, ' ');
+          return status === 'pending' || status.startsWith('pending ') || status.endsWith(' pending') ||
+            status.includes('in review') || status === 'under review' || status === 'review';
+        }) : [],
+      ]));
+      return NextResponse.json({ success: true, data }, { headers: { 'Cache-Control': 'private, no-store' } });
+    }
     return NextResponse.json({
       success: true,
       data: allMap,

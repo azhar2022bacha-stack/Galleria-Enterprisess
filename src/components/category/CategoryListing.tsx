@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useCatalogPage } from '@/hooks/useCatalogPage';
 import Link from 'next/link';
 import { StorefrontCardPurchase } from '@/components/product/StorefrontCardPurchase';
 import { ProductCardImage } from '@/components/product/ProductCardImage';
@@ -13,7 +14,7 @@ const PAGE_SIZE = 24;
 
 export default function CategoryListing({ categorySlug: requestedCategory, subcategorySlug }: { categorySlug: string; subcategorySlug?: string }) {
   const categorySlug = catalogCategorySlug(requestedCategory);
-  const { categories, products: catalogProducts, isLoading, error } = useStorefrontCatalog();
+  const { categories, isLoading, error } = useStorefrontCatalog();
   const category = categories.find((item) => item.slug === categorySlug);
   const subcategory = category?.subcategories.find((item) => item.slug === subcategorySlug);
   const [search, setSearch] = useState('');
@@ -22,33 +23,9 @@ export default function CategoryListing({ categorySlug: requestedCategory, subca
   const { addToCart } = useCart();
   const { toggleWishlist, isInWishlist } = useWishlist();
 
-  const categoryProducts = useMemo(
-    () => catalogProducts.filter((product) => product.storeCategorySlug === categorySlug),
-    [catalogProducts, categorySlug],
-  );
-
-  const products = useMemo(() => {
-    const selected = subcategorySlug ? categoryProducts.filter((product) => product.subcategorySlug === subcategorySlug) : categoryProducts;
-    const normalizedSearch = search.trim().toLowerCase();
-    const searched = normalizedSearch
-      ? selected.filter((product) => `${product.title} ${product.brand || ''} ${product.description} ${product.sku}`.toLowerCase().includes(normalizedSearch))
-      : selected;
-    return [...searched].sort((a, b) => {
-      if (sort === 'price-low') return a.price - b.price;
-      if (sort === 'price-high') return b.price - a.price;
-      if (sort === 'name') return a.title.localeCompare(b.title);
-      if (sort === 'newest') return b.createdAt.localeCompare(a.createdAt);
-      return Number(Boolean(b.isFeatured || b.isBestSeller)) - Number(Boolean(a.isFeatured || a.isBestSeller));
-    });
-  }, [categoryProducts, subcategorySlug, search, sort]);
-  const subcategoryCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const { subcategorySlug } of categoryProducts) {
-      if (subcategorySlug) counts.set(subcategorySlug, (counts.get(subcategorySlug) ?? 0) + 1);
-    }
-    return counts;
-  }, [categoryProducts]);
-
+  const { products: pageProducts, totalCount, subcategoryCounts, isLoading: fetching, error: pageError, retry } = useCatalogPage({
+    category: categorySlug, subcategory: subcategorySlug || '', collection: '1', search, sort: sort === 'name' ? 'name-asc' : sort,
+  }, page);
   useEffect(() => setPage(1), [categorySlug, subcategorySlug, search, sort]);
 
   if (!category && (isLoading || error)) return <div role="status" className="min-h-[55vh] bg-[#f8f6f1] px-4 py-24 text-center text-sm text-[#687586]">{isLoading ? 'Loading collections…' : error}</div>;
@@ -56,8 +33,7 @@ export default function CategoryListing({ categorySlug: requestedCategory, subca
     return <div className="mx-auto max-w-7xl px-4 py-24 text-center"><h1 className="font-serif text-3xl text-[#14263d]">Collection not found</h1><Link href="/shop" className="mt-5 inline-flex rounded-full bg-[#14263d] px-5 py-3 text-xs font-bold text-white">Explore the store</Link></div>;
   }
 
-  const pageCount = Math.max(1, Math.ceil(products.length / PAGE_SIZE));
-  const pageProducts = products.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pageCount = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
   return <div className="min-h-screen bg-[#f8f6f1] py-8 sm:py-12">
     <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
@@ -66,7 +42,7 @@ export default function CategoryListing({ categorySlug: requestedCategory, subca
         <div className="absolute -right-12 -top-24 h-72 w-72 rounded-full bg-[#c5a059]/15 blur-3xl" />
         <div className="relative max-w-3xl">
           <h1 className="mt-2 font-serif text-3xl font-medium tracking-tight sm:text-5xl">{subcategory?.name || category.name}</h1>
-          <div className="mt-5 inline-flex rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[10px] font-semibold text-white/85">{products.length.toLocaleString()} listed products</div>
+          <div className="mt-5 inline-flex rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[10px] font-semibold text-white/85">{totalCount.toLocaleString()} listed products</div>
         </div>
       </section>
 
@@ -77,7 +53,7 @@ export default function CategoryListing({ categorySlug: requestedCategory, subca
             <Link key={item.slug} href={`/category/${category.slug}/${item.slug}`} className="group flex min-h-[82px] items-center justify-between gap-3 rounded-2xl border border-[#e9e4da] bg-white px-4 py-3 text-xs font-semibold text-[#405066] shadow-sm transition hover:-translate-y-0.5 hover:border-[#d5c29f] hover:text-[#14263d] hover:shadow-md">
               <span className="min-w-0">
                 <span className="block">{item.name}</span>
-                <span className="mt-1 block text-[9px] font-normal text-[#929baa]">{subcategoryCounts.get(item.slug) ?? 0} products</span>
+                <span className="mt-1 block text-[9px] font-normal text-[#929baa]">{subcategoryCounts?.[item.slug] ?? 0} products</span>
               </span>
               <span className="text-[#b99152] transition group-hover:translate-x-0.5">→</span>
             </Link>
@@ -89,14 +65,14 @@ export default function CategoryListing({ categorySlug: requestedCategory, subca
 
       <section className="mt-8">
         <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-[#e9e4da] bg-white p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
-          <h2 className="text-sm font-semibold text-[#14263d]">{subcategory?.name || category.name}<span className="ml-2 font-normal text-[#8993a0]">({products.length})</span></h2>
+          <h2 className="text-sm font-semibold text-[#14263d]">{subcategory?.name || category.name}<span className="ml-2 font-normal text-[#8993a0]">({totalCount})</span></h2>
           <div className="flex flex-col gap-2 sm:flex-row">
             <label className="sr-only" htmlFor="category-search">Search this collection</label><input id="category-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search this collection" className="w-full rounded-full border border-[#e6e1d8] bg-[#fbfaf7] px-4 py-2.5 text-xs outline-none focus:border-[#b99152] sm:w-64" />
             <label className="sr-only" htmlFor="category-sort">Sort products</label><select id="category-sort" value={sort} onChange={(event) => setSort(event.target.value)} className="rounded-full border border-[#e6e1d8] bg-white px-4 py-2.5 text-xs text-[#526071] outline-none focus:border-[#b99152]"><option value="featured">Featured</option><option value="newest">Newest</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A–Z</option></select>
           </div>
         </div>
 
-        {pageProducts.length === 0 ? <div className="rounded-3xl border border-dashed border-[#d9d2c5] bg-white px-6 py-16 text-center"><div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f5f1e8] text-xl">✦</div><h3 className="mt-4 font-serif text-xl text-[#14263d]">This collection is ready for listings</h3><p className="mx-auto mt-2 max-w-lg text-xs leading-6 text-[#758092]">No products have been published to this collection yet. Products added through the admin catalog or approved seller listings appear here automatically.</p><Link href="/shop" className="mt-5 inline-flex rounded-full border border-[#14263d] px-4 py-2.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[#14263d] transition hover:bg-[#14263d] hover:text-white">Browse available products</Link></div> : <>
+        {fetching ? <p role="status" className="p-8 text-center">Loading products…</p> : pageError ? <button type="button" className="p-4 underline" onClick={retry}>{pageError} Retry</button> : pageProducts.length === 0 ? <div className="rounded-3xl border border-dashed border-[#d9d2c5] bg-white px-6 py-16 text-center"><div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f5f1e8] text-xl">✦</div><h3 className="mt-4 font-serif text-xl text-[#14263d]">This collection is ready for listings</h3><p className="mx-auto mt-2 max-w-lg text-xs leading-6 text-[#758092]">No products have been published to this collection yet. Products added through the admin catalog or approved seller listings appear here automatically.</p><Link href="/shop" className="mt-5 inline-flex rounded-full border border-[#14263d] px-4 py-2.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[#14263d] transition hover:bg-[#14263d] hover:text-white">Browse available products</Link></div> : <>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">{pageProducts.map((product) => {
             const wished = isInWishlist(product.id);
             return <article key={product.id} className="group flex h-full min-w-0 flex-col rounded-xl border border-[#e9e4da] bg-white p-2 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:p-2.5">

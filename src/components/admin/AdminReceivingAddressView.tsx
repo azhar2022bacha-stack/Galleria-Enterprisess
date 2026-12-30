@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Copy, RefreshCw, ShieldCheck, Store, Wallet } from 'lucide-react';
 import {
@@ -70,9 +71,9 @@ export function AdminReceivingAddressView({ notify }: AdminReceivingAddressViewP
     setError('');
     try {
       const [addressResponse, ownersResponse, rechargeResponse] = await Promise.all([
-        fetch('/api/receiving-addresses?scope=admin', { cache: 'no-store' }),
-        fetch('/api/admin/owners', { cache: 'no-store' }),
-        fetch('/api/recharges', { cache: 'no-store' }),
+        portalRead('/api/receiving-addresses?scope=admin'),
+        portalRead('/api/admin/owners?view=summary'),
+        portalRead('/api/recharges?view=queue'),
       ]);
       const [addressPayload, ownersPayload, rechargePayload] = await Promise.all([
         addressResponse.json(), ownersResponse.json(), rechargeResponse.json(),

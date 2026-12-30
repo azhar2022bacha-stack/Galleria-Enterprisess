@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownLeft,
@@ -158,9 +159,9 @@ export function AdminPayoutsView({ notify }: AdminPayoutsViewProps) {
   const loadReport = useCallback(async () => {
     try {
       const [ownersResponse, ordersResponse, rechargesResponse] = await Promise.all([
-        fetch('/api/admin/owners', { cache: 'no-store' }),
-        fetch('/api/consign/orders', { cache: 'no-store' }),
-        fetch('/api/recharges', { cache: 'no-store' }),
+        portalRead('/api/admin/owners?view=summary'),
+        portalRead('/api/consign/orders'),
+        portalRead('/api/recharges?view=queue'),
       ]);
       if (!ownersResponse.ok || !ordersResponse.ok || !rechargesResponse.ok) {
         throw new Error('Seller payout information could not be loaded. Please refresh or check your admin session.');

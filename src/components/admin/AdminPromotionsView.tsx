@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useDismissMenusOnOutsideClick } from '@/hooks/useDismissMenusOnOutsideClick';
 import {
@@ -66,7 +67,7 @@ export function AdminPromotionsView({ notify }: AdminPromotionsViewProps) {
   const loadPromotions = useCallback(async () => {
     setError('');
     try {
-      const response = await fetch('/api/storefront-promotions?scope=admin', { cache: 'no-store' });
+      const response = await portalRead('/api/storefront-promotions?scope=admin');
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || 'Unable to load promotions.');
       setPromotions(Array.isArray(result.promotions) ? result.promotions : []);

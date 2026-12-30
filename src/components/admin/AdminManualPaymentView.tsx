@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 type Seller = { email: string; name: string };
@@ -25,7 +26,7 @@ export function AdminManualPaymentView() {
     const controller = new AbortController();
     async function loadSellers() {
       try {
-        const response = await fetch('/api/admin/manual-payment', { cache: 'no-store', signal: controller.signal });
+        const response = await portalRead('/api/admin/manual-payment', { signal: controller.signal });
         if (!response.ok) throw new Error('Unable to load verified sellers. Reopen this page to retry.');
         const data = await response.json();
         if (!controller.signal.aborted) setSellers(data.sellers);

@@ -13,7 +13,7 @@ import {
   verifyPasswordWithSalt,
   verifyCombinedPasswordHash,
 } from './passwordValidation';
-import { getAllKycSubmissionsServer, getKycSubmissionByEmailServer, type KycSubmission } from './kycServer';
+import { getAllKycSubmissionsServer, type KycSubmission } from './kycServer';
 import { readAllSellerProductsMap } from './sellerProductsServer';
 
 const DATA_FILE = path.join(process.cwd(), 'src', 'data', 'invite_codes.json');
@@ -591,7 +591,7 @@ export async function getSellerByEmailServer(email: string): Promise<StoredSelle
   if (!normalized) return null;
 
   // Retrieve KYC status for this seller email
-  const userKyc = await getKycSubmissionByEmailServer(normalized);
+  const [userKyc] = await getAllKycSubmissionsServer({ email: normalized, summary: true });
 
   const dbOnline = await isDbConnected();
   if (dbOnline) {

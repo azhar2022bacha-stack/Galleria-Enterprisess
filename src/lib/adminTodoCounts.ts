@@ -1,3 +1,4 @@
+import { portalRead } from '@/lib/portalRead';
 import type { AdminTab } from '@/components/admin/AdminSidebar';
 
 export interface AdminTodoCounts {
@@ -71,7 +72,7 @@ function readLocalArray(key: string): any[] {
 
 async function getJson(url: string): Promise<any | null> {
   try {
-    const response = await fetch(url, { cache: 'no-store' });
+    const response = await portalRead(url);
     if (!response.ok) return null;
     return await response.json();
   } catch {

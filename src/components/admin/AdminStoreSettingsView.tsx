@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
@@ -115,7 +116,7 @@ export function AdminStoreSettingsView({ notify }: AdminStoreSettingsViewProps) 
     setLoading(true);
     setError('');
     try {
-      const response = await fetch('/api/admin/store-settings', { cache: 'no-store' });
+      const response = await portalRead('/api/admin/store-settings');
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || 'Unable to load Store settings.');
       setSettings(result.settings as StoreSettings);

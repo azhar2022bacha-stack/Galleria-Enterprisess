@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
@@ -118,7 +119,7 @@ export function AdminAuditLogView({ notify }: AdminAuditLogViewProps) {
     if (showLoading) setIsLoading(true);
     setError('');
     try {
-      const response = await fetch('/api/admin/audit-log?limit=500', { cache: 'no-store' });
+      const response = await portalRead('/api/admin/audit-log?limit=500');
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Unable to load the audit log.');
       setLogs(normalizeLegacyEntries(Array.isArray(data.entries) ? data.entries : []));

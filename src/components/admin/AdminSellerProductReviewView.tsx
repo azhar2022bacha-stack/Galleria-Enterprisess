@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useState, useEffect } from 'react';
 import { sendSellerNotification } from '@/lib/sellerNotifications';
 
@@ -23,8 +24,8 @@ interface AdminSellerProductReviewViewProps {
 
 async function fetchPendingProductReviews(): Promise<PendingProductReview[]> {
   const [productResponse, ownerResponse] = await Promise.all([
-    fetch('/api/seller/products', { cache: 'no-store' }),
-    fetch('/api/admin/owners', { cache: 'no-store' }),
+    portalRead('/api/seller/products?view=pending'),
+    portalRead('/api/admin/owners?view=summary'),
   ]);
   if (!productResponse.ok) throw new Error('Unable to load seller product reviews.');
   const productData = await productResponse.json();
@@ -80,11 +81,14 @@ export function AdminSellerProductReviewView({ notify }: AdminSellerProductRevie
 
   useEffect(() => {
     let cancelled = false;
+    let pending = false;
     const refresh = async () => {
+      if (pending || document.hidden || cancelled) return;
+      pending = true;
       try {
         const loaded = await fetchPendingProductReviews();
         if (!cancelled) setProducts(loaded);
-      } catch {}
+      } catch {} finally { pending = false; }
     };
     void refresh();
     const intervalId = window.setInterval(() => void refresh(), 15_000);
@@ -106,7 +110,7 @@ export function AdminSellerProductReviewView({ notify }: AdminSellerProductRevie
       return;
     }
     try {
-      const response = await fetch(`/api/seller/products?email=${encodeURIComponent(product.sellerEmail)}`, { cache: 'no-store' });
+      const response = await portalRead(`/api/seller/products?email=${encodeURIComponent(product.sellerEmail)}`);
       if (!response.ok) throw new Error('Unable to load this seller’s products.');
       const data = await response.json();
       const currentProducts = Array.isArray(data?.products) ? data.products : [];

@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useEffect, useState } from 'react';
 import { useDismissMenusOnOutsideClick } from '@/hooks/useDismissMenusOnOutsideClick';
 import Link from 'next/link';
@@ -148,7 +149,7 @@ export function AdminSidebar({
     let mounted = true;
     const loadStoreName = async () => {
       try {
-        const response = await fetch('/api/admin/store-settings', { cache: 'no-store' });
+        const response = await portalRead('/api/admin/store-settings');
         if (!response.ok) return;
         const result = await response.json();
         if (mounted && result.success && typeof result.settings?.name === 'string' && result.settings.name.trim()) {

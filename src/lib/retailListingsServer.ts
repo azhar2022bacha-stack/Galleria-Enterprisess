@@ -80,6 +80,34 @@ export async function writeRetailListingsInTransaction(client: PoolClient, listi
   await client.query('UPDATE retail_catalog_state SET listings = $1::jsonb, updated_at = CURRENT_TIMESTAMP WHERE id = 1', [JSON.stringify(listings)]);
 }
 
+// A read-only view for paginated requests. Writes always use a fresh copy or a row lock.
+let catalogSnapshot: { revision: string; listings: RetailListing[] } | undefined;
+let reading: Promise<{ revision: string; listings: RetailListing[] }> | undefined;
+
+async function loadSnapshot() {
+  let revision: string;
+  if (DATABASE_CATALOG_ENABLED) {
+    const result = await dbQuery<{ revision: string }>(
+      'SELECT xmin::text || updated_at::text AS revision FROM retail_catalog_state WHERE id = 1'
+    );
+    if (!result) throw new Error('Unable to read the shared product catalog.');
+    revision = result.rows[0]?.revision || 'initial';
+  } else {
+    ensureListingsFile();
+    const stat = fs.statSync(LISTINGS_FILE, { bigint: true });
+    revision = [stat.ino, stat.mtimeNs, stat.size].join('-');
+  }
+  if (catalogSnapshot?.revision === revision) return catalogSnapshot;
+  const listings = await readRetailListings();
+  catalogSnapshot = { revision, listings };
+  return catalogSnapshot;
+}
+
+export function readCatalogSnapshot() {
+  if (!reading) reading = loadSnapshot().finally(() => { reading = undefined; });
+  return reading;
+}
+
 export async function readRetailListings(): Promise<RetailListing[]> {
   if (!DATABASE_CATALOG_ENABLED) return readFileListings();
   if (!(await initDb())) throw new Error('The shared product catalog database is unavailable.');

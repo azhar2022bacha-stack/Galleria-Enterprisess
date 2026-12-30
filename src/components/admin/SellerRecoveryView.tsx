@@ -1,4 +1,5 @@
 'use client';
+import { portalRead } from '@/lib/portalRead';
 import { useEffect, useState } from 'react';
 
 type Seller = { id: string; shopName: string; email: string };
@@ -13,7 +14,7 @@ export default function SellerRecoveryView() {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
-    fetch('/api/admin/seller-recovery', {cache:'no-store',signal:controller.signal})
+    portalRead('/api/admin/seller-recovery', { signal:controller.signal })
       .then(async r => { if (!r.ok) throw Error(); setSellers((await r.json()).sellers); })
       .catch(() => { if (!controller.signal.aborted) setMessage('Could not load the seller list. Reopen this menu to retry.'); });
     return () => controller.abort();

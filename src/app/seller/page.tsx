@@ -264,9 +264,7 @@ function SellerPortalContent() {
 
       setIsSubmitting(false);
       setFeedback('Signed in successfully! Opening Wholesale Dashboard...');
-      setTimeout(() => {
-        router.push('/seller/dashboard');
-      }, 700);
+      router.push('/seller/dashboard');
     } catch (err: any) {
       setIsSubmitting(false);
       setSignInError(err?.message || 'Failed to sign in. Please try again.');

@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDownLeft, ArrowUpRight, CheckCircle2, Clock3, RefreshCw, Search, Wallet, XCircle } from 'lucide-react';
 
@@ -306,7 +307,7 @@ async function fetchLedgerSource(url: string): Promise<any> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 20000);
   try {
-    const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
+    const response = await portalRead(url, { signal: controller.signal });
     if (!response.ok) throw new Error(`Request failed (${response.status})`);
     const payload = await response.json();
     if (payload?.success === false) throw new Error(asText(payload.error, 'Source unavailable'));

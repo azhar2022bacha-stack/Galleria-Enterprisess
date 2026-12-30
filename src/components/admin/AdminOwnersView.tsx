@@ -1,5 +1,6 @@
 'use client';
 
+import { portalRead } from '@/lib/portalRead';
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -114,7 +115,7 @@ export function AdminOwnersView({ notify }: AdminOwnersViewProps) {
       if (Array.isArray(local) && local.length > prods.length) prods = local;
     } catch {}
     try {
-      const res = await fetch('/api/seller/products?email=' + encodeURIComponent(seller.email), { cache: 'no-store' });
+      const res = await portalRead('/api/seller/products?email=' + encodeURIComponent(seller.email));
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.products) && (data.authoritative || data.products.length)) {
@@ -156,7 +157,7 @@ export function AdminOwnersView({ notify }: AdminOwnersViewProps) {
     }
 
     try {
-      const res = await fetch(`/api/kyc?email=${encodeURIComponent(seller.email)}`);
+      const res = await portalRead(`/api/kyc?email=${encodeURIComponent(seller.email)}`);
       if (res.ok) {
         const data = await res.json();
         if (data.success && data.submission) {
@@ -237,7 +238,7 @@ export function AdminOwnersView({ notify }: AdminOwnersViewProps) {
   const fetchDynamicOwners = async (silent = false) => {
     try {
       if (!silent) setIsRefreshing(true);
-      const res = await fetch('/api/admin/owners?view=summary', { cache: 'no-store' });
+      const res = await portalRead('/api/admin/owners?view=summary');
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.owners)) {

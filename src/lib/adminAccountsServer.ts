@@ -188,7 +188,13 @@ export async function getAdminAccountByEmail(email: string): Promise<AdminAccoun
 }
 
 export async function getAdminAccountById(id: string): Promise<AdminAccountRecord | null> {
-  return (await getAdminAccounts()).find((account) => account.id === id) || null;
+  // Check status on every request without loading and mirroring every administrator.
+  const result = await dbQuery<DbAdminRow>(
+    'SELECT id, email, is_root, status, password_hash, password_salt, created_at, last_login FROM admin_accounts WHERE id = $1',
+    [id],
+  );
+  if (result) return result.rows[0] ? fromDb(result.rows[0]) : null;
+  return readFileAccounts().find(account => account.id === id) || null;
 }
 
 export function toPublicAdminAccount(account: AdminAccountRecord): PublicAdminAccount {

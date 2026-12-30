@@ -29,4 +29,14 @@ jobs:
             git merge-base --is-ancestor "${{ github.sha }}" HEAD
             npm install
             GALLERIA_DEPLOY_LOCK_HELD=1 npm run build
-            pm2 restart nextjs-app --update-env 9>&-
+            # Keep the deployment lock out of PM2 and its child processes.
+            if pm2 describe nextjs-app 9>&- >/dev/null 2>&1; then
+              pm2 restart nextjs-app --update-env 9>&-
+            else
+              pm2 start npm --name nextjs-app 9>&- -- start -- --hostname 127.0.0.1
+            fi
+      - name: Verify the public storefront
+        run: |
+          curl --fail --silent --show-error --location --output /dev/null \
+            --retry 8 --retry-delay 3 --retry-connrefused --max-time 15 \
+            https://galleriaenterprisess.com/

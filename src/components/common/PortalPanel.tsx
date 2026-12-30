@@ -14,7 +14,7 @@ function PanelNotice({ retry, message }: { retry?: () => void; message: string }
   );
 }
 
-export function PanelLoading({ error, retry }: { error?: Error | null; retry?: () => void }) {
+export function PanelLoading({ error, retry }: { error?: boolean; retry?: () => void }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setSlow(true), 12000);
@@ -27,6 +27,49 @@ export function PanelLoading({ error, retry }: { error?: Error | null; retry?: (
   return <div role="status" className="flex h-60 items-center justify-center gap-3 text-sm text-slate-600">
     <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-200 border-t-slate-700" />Loading section…
   </div>;
+}
+
+// Only the component code is shared. Each visit loads that panel's account data afresh.
+// Discard failed imports so a temporary network error can be retried without a page reload.
+export function createPortalView<P extends object>(load: () => Promise<React.ComponentType<P>>) {
+  let loaded: React.ComponentType<P> | undefined;
+  let pending: Promise<React.ComponentType<P>> | undefined;
+
+  function preload() {
+    if (!pending) {
+      pending = load().then(component => {
+        loaded = component;
+        return component;
+      }).catch(error => {
+        pending = undefined;
+        throw error;
+      });
+    }
+    return pending;
+  }
+
+  function View(props: P) {
+    const [Component, setComponent] = useState(() => loaded);
+    const [attempt, setAttempt] = useState(0);
+    const [failed, setFailed] = useState(false);
+    useEffect(() => {
+      if (Component) return;
+      let active = true;
+      preload().then(component => {
+        if (active) setComponent(() => component);
+      }, () => {
+        if (active) setFailed(true);
+      });
+      return () => { active = false; };
+    }, [Component, attempt]);
+
+    if (Component) return <Component {...props} />;
+    return <PanelLoading key={attempt} error={failed} retry={() => {
+      setFailed(false);
+      setAttempt(previous => previous + 1);
+    }} />;
+  }
+  return Object.assign(View, { preload });
 }
 
 // A failed panel should leave the rest of the dashboard and its navigation usable.

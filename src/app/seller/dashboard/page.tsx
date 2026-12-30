@@ -4,7 +4,7 @@ import { portalRead } from '@/lib/portalRead';
 import { useDismissMenusOnOutsideClick } from '@/hooks/useDismissMenusOnOutsideClick';
 import { SELLER_NOTIFICATIONS_CHANGED, sendSellerNotification } from '@/lib/sellerNotifications';
 import React, { useState, useEffect, useRef } from 'react';
-import dynamic from 'next/dynamic';
+import { createPortalView, PortalPanel } from '@/components/common/PortalPanel';
 import { SupportUnreadBadge } from '@/components/support/SupportUnreadBadge';
 import { DisputeUnreadBadge } from '@/components/disputes/DisputeUnreadBadge';
 import Link from 'next/link';
@@ -34,26 +34,24 @@ import { getEligibleDemoProducts } from '@/lib/mock-products';
 
 const formatUsd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format;
 
-import { PanelLoading, PortalPanel } from '@/components/common/PortalPanel';
+const StorehouseCatalog = createPortalView(() => import('@/components/seller/StorehouseCatalog').then((m) => m.StorehouseCatalog));
+const MyProductsCatalog = createPortalView(() => import('@/components/seller/MyProductsCatalog').then((m) => m.MyProductsCatalog));
+const SellerRetailListingsPanel = createPortalView(() => import('@/components/seller/SellerRetailListingsPanel').then((m) => m.SellerRetailListingsPanel));
+const SellerRetailOrdersPanel = createPortalView(() => import('@/components/seller/SellerRetailOrdersPanel').then((m) => m.SellerRetailOrdersPanel));
+const SellerOrdersPanel = createPortalView(() => import('@/components/seller/SellerOrdersPanel').then((m) => m.SellerOrdersPanel));
+const SellerOrderTrackerPanel = createPortalView(() => import('@/components/seller/SellerOrderTrackerPanel').then((m) => m.SellerOrderTrackerPanel));
+const SellerWalletPanel = createPortalView(() => import('@/components/seller/SellerWalletPanel').then((m) => m.SellerWalletPanel));
+const SellerCommissionPanel = createPortalView(() => import('@/components/seller/SellerCommissionPanel').then((m) => m.SellerCommissionPanel));
+const SellerRefundsPanel = createPortalView(() => import('@/components/seller/SellerRefundsPanel').then((m) => m.SellerRefundsPanel));
+const SellerDisputesPanel = createPortalView(() => import('@/components/seller/SellerDisputesPanel').then((m) => m.SellerDisputesPanel));
+const SellerQueriesPanel = createPortalView(() => import('@/components/seller/SellerQueriesPanel').then((m) => m.SellerQueriesPanel));
+const SellerPackagePanel = createPortalView(() => import('@/components/seller/SellerPackagePanel').then((m) => m.SellerPackagePanel));
+const SellerNotificationsPanel = createPortalView(() => import('@/components/seller/SellerNotificationsPanel').then((m) => m.SellerNotificationsPanel));
+const SellerSupportPanel = createPortalView(() => import('@/components/seller/SellerSupportPanel').then((m) => m.SellerSupportPanel));
+const SellerVerificationPanel = createPortalView(() => import('@/components/seller/SellerVerificationPanel').then((m) => m.SellerVerificationPanel));
+const SellerSettingsPanel = createPortalView(() => import('@/components/seller/SellerSettingsPanel').then((m) => m.SellerSettingsPanel));
 
-const StorehouseCatalog = dynamic(() => import('@/components/seller/StorehouseCatalog').then((m) => m.StorehouseCatalog), { ssr: false, loading: PanelLoading });
-const MyProductsCatalog = dynamic(() => import('@/components/seller/MyProductsCatalog').then((m) => m.MyProductsCatalog), { ssr: false, loading: PanelLoading });
-const SellerRetailListingsPanel = dynamic(() => import('@/components/seller/SellerRetailListingsPanel').then((m) => m.SellerRetailListingsPanel), { ssr: false, loading: PanelLoading });
-const SellerRetailOrdersPanel = dynamic(() => import('@/components/seller/SellerRetailOrdersPanel').then((m) => m.SellerRetailOrdersPanel), { ssr: false, loading: PanelLoading });
-const SellerOrdersPanel = dynamic(() => import('@/components/seller/SellerOrdersPanel').then((m) => m.SellerOrdersPanel), { ssr: false, loading: PanelLoading });
-const SellerOrderTrackerPanel = dynamic(() => import('@/components/seller/SellerOrderTrackerPanel').then((m) => m.SellerOrderTrackerPanel), { ssr: false, loading: PanelLoading });
-const SellerWalletPanel = dynamic(() => import('@/components/seller/SellerWalletPanel').then((m) => m.SellerWalletPanel), { ssr: false, loading: PanelLoading });
-const SellerCommissionPanel = dynamic(() => import('@/components/seller/SellerCommissionPanel').then((m) => m.SellerCommissionPanel), { ssr: false, loading: PanelLoading });
-const SellerRefundsPanel = dynamic(() => import('@/components/seller/SellerRefundsPanel').then((m) => m.SellerRefundsPanel), { ssr: false, loading: PanelLoading });
-const SellerDisputesPanel = dynamic(() => import('@/components/seller/SellerDisputesPanel').then((m) => m.SellerDisputesPanel), { ssr: false, loading: PanelLoading });
-const SellerQueriesPanel = dynamic(() => import('@/components/seller/SellerQueriesPanel').then((m) => m.SellerQueriesPanel), { ssr: false, loading: PanelLoading });
-const SellerPackagePanel = dynamic(() => import('@/components/seller/SellerPackagePanel').then((m) => m.SellerPackagePanel), { ssr: false, loading: PanelLoading });
-const SellerNotificationsPanel = dynamic(() => import('@/components/seller/SellerNotificationsPanel').then((m) => m.SellerNotificationsPanel), { ssr: false, loading: PanelLoading });
-const SellerSupportPanel = dynamic(() => import('@/components/seller/SellerSupportPanel').then((m) => m.SellerSupportPanel), { ssr: false, loading: PanelLoading });
-const SellerVerificationPanel = dynamic(() => import('@/components/seller/SellerVerificationPanel').then((m) => m.SellerVerificationPanel), { ssr: false, loading: PanelLoading });
-const SellerSettingsPanel = dynamic(() => import('@/components/seller/SellerSettingsPanel').then((m) => m.SellerSettingsPanel), { ssr: false, loading: PanelLoading });
-
-const SELLER_PANEL_BY_TAB: Record<string, unknown> = {
+const SELLER_PANEL_BY_TAB: Record<string, { preload: () => Promise<unknown> }> = {
   storehouse: StorehouseCatalog,
   my_products: MyProductsCatalog,
   retail_listings: SellerRetailListingsPanel,
@@ -72,19 +70,10 @@ const SELLER_PANEL_BY_TAB: Record<string, unknown> = {
   settings: SellerSettingsPanel,
 };
 
-const prefetchedSellerTabs = new Set<string>();
-
 function prefetchSellerTab(tab: string): void {
-  if (prefetchedSellerTabs.has(tab)) return;
-  const component = SELLER_PANEL_BY_TAB[tab] as { preload?: () => unknown } | undefined;
-  if (!component || typeof component.preload !== 'function') return;
-  prefetchedSellerTabs.add(tab);
-  try {
-    void Promise.resolve(component.preload()).catch(() => prefetchedSellerTabs.delete(tab));
-  } catch {
-    prefetchedSellerTabs.delete(tab);
-  }
+  if (Object.hasOwn(SELLER_PANEL_BY_TAB, tab)) void SELLER_PANEL_BY_TAB[tab].preload().catch(() => {});
 }
+
 import {
   AlignJustify,
   Building2,

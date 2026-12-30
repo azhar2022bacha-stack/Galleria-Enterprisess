@@ -2,7 +2,7 @@
 
 import { portalRead } from '@/lib/portalRead';
 import React, { useState, useEffect, useRef } from 'react';
-import dynamic from 'next/dynamic';
+import { createPortalView, PanelLoading, PortalPanel } from '@/components/common/PortalPanel';
 import { useRouter } from 'next/navigation';
 import { CheckCircle2 } from 'lucide-react';
 import { AdminSidebar, AdminTab, SettingsSubTab } from '@/components/admin/AdminSidebar';
@@ -40,62 +40,60 @@ function sameSellerConfirmations(left: SellerConfirmedOrder[], right: SellerConf
   );
 }
 
-import { PanelLoading, PortalPanel } from '@/components/common/PortalPanel';
+const AdminOrdersView = createPortalView(() => import('@/components/admin/AdminOrdersView').then((m) => m.AdminOrdersView));
+const AdminDraftOrdersView = createPortalView(() => import('@/components/admin/AdminDraftOrdersView').then((m) => m.AdminDraftOrdersView));
+const AdminProductsView = createPortalView(() => import('@/components/admin/AdminProductsView').then((m) => m.AdminProductsView));
+const AdminProductFeedView = createPortalView(() => import('@/components/admin/AdminProductFeedView').then((m) => m.AdminProductFeedView));
+const AdminStorehouseCatalogView = createPortalView(() => import('@/components/admin/AdminStorehouseCatalogView').then((m) => m.AdminStorehouseCatalogView));
+const AdminCollectionsView = createPortalView(() => import('@/components/admin/AdminCollectionsView').then((m) => m.AdminCollectionsView));
+const AdminCategoriesView = createPortalView(() => import('@/components/admin/AdminCategoriesView').then((m) => m.AdminCategoriesView));
+const AdminInventoryView = createPortalView(() => import('@/components/admin/AdminInventoryView').then((m) => m.AdminInventoryView));
+const AdminReservationsView = createPortalView(() => import('@/components/admin/AdminReservationsView').then((m) => m.AdminReservationsView));
+const AdminCustomersView = createPortalView(() => import('@/components/admin/AdminCustomersView').then((m) => m.AdminCustomersView));
+const AdminCustomerGroupsView = createPortalView(() => import('@/components/admin/AdminCustomerGroupsView').then((m) => m.AdminCustomerGroupsView));
+const AdminPromotionsView = createPortalView(() => import('@/components/admin/AdminPromotionsView').then((m) => m.AdminPromotionsView));
+const AdminCampaignsView = createPortalView(() => import('@/components/admin/AdminCampaignsView').then((m) => m.AdminCampaignsView));
+const AdminPriceListsView = createPortalView(() => import('@/components/admin/AdminPriceListsView').then((m) => m.AdminPriceListsView));
+const AdminProductUpdateView = createPortalView(() => import('@/components/admin/AdminProductUpdateView').then((m) => m.AdminProductUpdateView));
+const AdminStoreCategoriesView = createPortalView(() => import('@/components/admin/AdminStoreCategoriesView').then((m) => m.AdminStoreCategoriesView));
+const AdminTodoView = createPortalView(() => import('@/components/admin/AdminTodoView').then((m) => m.AdminTodoView));
+const AdminUpdateAmountView = createPortalView(() => import('@/components/admin/AdminUpdateAmountView').then((m) => m.default));
+const AdminSuspendAccountView = createPortalView(() => import('@/components/admin/AdminSuspendAccountView').then((m) => m.default));
+const SellerRecoveryView = createPortalView(() => import('@/components/admin/SellerRecoveryView').then((m) => m.default));
+const AdminManualPaymentView = createPortalView(() => import('@/components/admin/AdminManualPaymentView').then((m) => m.AdminManualPaymentView));
+const AdminStoreExposureView = createPortalView(() => import('@/components/admin/AdminStoreExposureView').then((m) => m.AdminStoreExposureView));
+const AdminConfirmSellerOrdersView = createPortalView(() => import('@/components/admin/AdminConfirmSellerOrdersView').then((m) => m.AdminConfirmSellerOrdersView));
+const AdminAuditLogView = createPortalView(() => import('@/components/admin/AdminAuditLogView').then((m) => m.AdminAuditLogView));
+const AdminAccountsView = createPortalView(() => import('@/components/admin/AdminAccountsView').then((m) => m.AdminAccountsView));
+const AdminConsignView = createPortalView(() => import('@/components/admin/AdminConsignView').then((m) => m.AdminConsignView));
+const AdminOwnersView = createPortalView(() => import('@/components/admin/AdminOwnersView').then((m) => m.AdminOwnersView));
+const AdminSupportView = createPortalView(() => import('@/components/admin/AdminSupportView').then((m) => m.AdminSupportView));
+const AdminWithdrawalsView = createPortalView(() => import('@/components/admin/AdminWithdrawalsView').then((m) => m.AdminWithdrawalsView));
+const AdminInvitesView = createPortalView(() => import('@/components/admin/AdminInvitesView').then((m) => m.AdminInvitesView));
+const AdminVerificationView = createPortalView(() => import('@/components/admin/AdminVerificationView').then((m) => m.AdminVerificationView));
+const AdminReviewsView = createPortalView(() => import('@/components/admin/AdminReviewsView').then((m) => m.AdminReviewsView));
+const AdminDisputesView = createPortalView(() => import('@/components/admin/AdminDisputesView').then((m) => m.AdminDisputesView));
+const AdminHandoverView = createPortalView(() => import('@/components/admin/AdminHandoverView').then((m) => m.AdminHandoverView));
+const AdminAnalyticsView = createPortalView(() => import('@/components/admin/AdminAnalyticsView').then((m) => m.AdminAnalyticsView));
+const AdminShortcutsView = createPortalView(() => import('@/components/admin/AdminShortcutsView').then((m) => m.AdminShortcutsView));
+const AdminLiveStreamsView = createPortalView(() => import('@/components/admin/AdminLiveStreamsView').then((m) => m.AdminLiveStreamsView));
+const AdminPayoutsView = createPortalView(() => import('@/components/admin/AdminPayoutsView').then((m) => m.AdminPayoutsView));
+const AdminSiteSettingsView = createPortalView(() => import('@/components/admin/AdminSiteSettingsView').then((m) => m.AdminSiteSettingsView));
+const AdminWalletLedgerView = createPortalView(() => import('@/components/admin/AdminWalletLedgerView').then((m) => m.AdminWalletLedgerView));
+const AdminReceivingAddressView = createPortalView(() => import('@/components/admin/AdminReceivingAddressView').then((m) => m.AdminReceivingAddressView));
+const AdminRestockView = createPortalView(() => import('@/components/admin/AdminRestockView').then((m) => m.AdminRestockView));
+const AdminRefundRequestsView = createPortalView(() => import('@/components/admin/AdminRefundRequestsView').then((m) => m.AdminRefundRequestsView));
+const AdminMerchantLoginsView = createPortalView(() => import('@/components/admin/AdminMerchantLoginsView').then((m) => m.AdminMerchantLoginsView));
+const AdminSellerProductReviewView = createPortalView(() => import('@/components/admin/AdminSellerProductReviewView').then((m) => m.AdminSellerProductReviewView));
+const AdminRetailListingReviewView = createPortalView(() => import('@/components/admin/AdminRetailListingReviewView').then((m) => m.AdminRetailListingReviewView));
+const AdminStorefrontOrdersView = createPortalView(() => import('@/components/admin/AdminStorefrontOrdersView').then((m) => m.AdminStorefrontOrdersView));
+const AdminShowcaseVideosView = createPortalView(() => import('@/components/admin/AdminShowcaseVideosView').then((m) => m.AdminShowcaseVideosView));
+const AdminWalletRechargesView = createPortalView(() => import('@/components/admin/AdminWalletRechargesView').then((m) => m.AdminWalletRechargesView));
+const AdminCommissionLedgerView = createPortalView(() => import('@/components/admin/AdminCommissionLedgerView').then((m) => m.AdminCommissionLedgerView));
+const AdminOtherViews = createPortalView(() => import('@/components/admin/AdminOtherViews').then((m) => m.AdminOtherViews));
+const AdminSearchModal = createPortalView(() => import('@/components/admin/AdminSearchModal').then((m) => m.AdminSearchModal));
 
-const AdminOrdersView = dynamic(() => import('@/components/admin/AdminOrdersView').then((m) => m.AdminOrdersView), { ssr: false, loading: PanelLoading });
-const AdminDraftOrdersView = dynamic(() => import('@/components/admin/AdminDraftOrdersView').then((m) => m.AdminDraftOrdersView), { ssr: false, loading: PanelLoading });
-const AdminProductsView = dynamic(() => import('@/components/admin/AdminProductsView').then((m) => m.AdminProductsView), { ssr: false, loading: PanelLoading });
-const AdminProductFeedView = dynamic(() => import('@/components/admin/AdminProductFeedView').then((m) => m.AdminProductFeedView), { ssr: false, loading: PanelLoading });
-const AdminStorehouseCatalogView = dynamic(() => import('@/components/admin/AdminStorehouseCatalogView').then((m) => m.AdminStorehouseCatalogView), { ssr: false, loading: PanelLoading });
-const AdminCollectionsView = dynamic(() => import('@/components/admin/AdminCollectionsView').then((m) => m.AdminCollectionsView), { ssr: false, loading: PanelLoading });
-const AdminCategoriesView = dynamic(() => import('@/components/admin/AdminCategoriesView').then((m) => m.AdminCategoriesView), { ssr: false, loading: PanelLoading });
-const AdminInventoryView = dynamic(() => import('@/components/admin/AdminInventoryView').then((m) => m.AdminInventoryView), { ssr: false, loading: PanelLoading });
-const AdminReservationsView = dynamic(() => import('@/components/admin/AdminReservationsView').then((m) => m.AdminReservationsView), { ssr: false, loading: PanelLoading });
-const AdminCustomersView = dynamic(() => import('@/components/admin/AdminCustomersView').then((m) => m.AdminCustomersView), { ssr: false, loading: PanelLoading });
-const AdminCustomerGroupsView = dynamic(() => import('@/components/admin/AdminCustomerGroupsView').then((m) => m.AdminCustomerGroupsView), { ssr: false, loading: PanelLoading });
-const AdminPromotionsView = dynamic(() => import('@/components/admin/AdminPromotionsView').then((m) => m.AdminPromotionsView), { ssr: false, loading: PanelLoading });
-const AdminCampaignsView = dynamic(() => import('@/components/admin/AdminCampaignsView').then((m) => m.AdminCampaignsView), { ssr: false, loading: PanelLoading });
-const AdminPriceListsView = dynamic(() => import('@/components/admin/AdminPriceListsView').then((m) => m.AdminPriceListsView), { ssr: false, loading: PanelLoading });
-const AdminProductUpdateView = dynamic(() => import('@/components/admin/AdminProductUpdateView').then((m) => m.AdminProductUpdateView), { ssr: false, loading: PanelLoading });
-const AdminStoreCategoriesView = dynamic(() => import('@/components/admin/AdminStoreCategoriesView').then((m) => m.AdminStoreCategoriesView), { ssr: false, loading: PanelLoading });
-const AdminTodoView = dynamic(() => import('@/components/admin/AdminTodoView').then((m) => m.AdminTodoView), { ssr: false, loading: PanelLoading });
-const AdminUpdateAmountView = dynamic(() => import('@/components/admin/AdminUpdateAmountView'), { ssr: false, loading: PanelLoading });
-const AdminSuspendAccountView = dynamic(() => import('@/components/admin/AdminSuspendAccountView'), { ssr: false, loading: PanelLoading });
-const SellerRecoveryView = dynamic(() => import('@/components/admin/SellerRecoveryView'), { ssr: false, loading: PanelLoading });
-const AdminManualPaymentView = dynamic(() => import('@/components/admin/AdminManualPaymentView').then((m) => m.AdminManualPaymentView), { ssr: false, loading: PanelLoading });
-const AdminStoreExposureView = dynamic(() => import('@/components/admin/AdminStoreExposureView').then((m) => m.AdminStoreExposureView), { ssr: false, loading: PanelLoading });
-const AdminConfirmSellerOrdersView = dynamic(() => import('@/components/admin/AdminConfirmSellerOrdersView').then((m) => m.AdminConfirmSellerOrdersView), { ssr: false, loading: PanelLoading });
-const AdminAuditLogView = dynamic(() => import('@/components/admin/AdminAuditLogView').then((m) => m.AdminAuditLogView), { ssr: false, loading: PanelLoading });
-const AdminAccountsView = dynamic(() => import('@/components/admin/AdminAccountsView').then((m) => m.AdminAccountsView), { ssr: false, loading: PanelLoading });
-const AdminConsignView = dynamic(() => import('@/components/admin/AdminConsignView').then((m) => m.AdminConsignView), { ssr: false, loading: PanelLoading });
-const AdminOwnersView = dynamic(() => import('@/components/admin/AdminOwnersView').then((m) => m.AdminOwnersView), { ssr: false, loading: PanelLoading });
-const AdminSupportView = dynamic(() => import('@/components/admin/AdminSupportView').then((m) => m.AdminSupportView), { ssr: false, loading: PanelLoading });
-const AdminWithdrawalsView = dynamic(() => import('@/components/admin/AdminWithdrawalsView').then((m) => m.AdminWithdrawalsView), { ssr: false, loading: PanelLoading });
-const AdminInvitesView = dynamic(() => import('@/components/admin/AdminInvitesView').then((m) => m.AdminInvitesView), { ssr: false, loading: PanelLoading });
-const AdminVerificationView = dynamic(() => import('@/components/admin/AdminVerificationView').then((m) => m.AdminVerificationView), { ssr: false, loading: PanelLoading });
-const AdminReviewsView = dynamic(() => import('@/components/admin/AdminReviewsView').then((m) => m.AdminReviewsView), { ssr: false, loading: PanelLoading });
-const AdminDisputesView = dynamic(() => import('@/components/admin/AdminDisputesView').then((m) => m.AdminDisputesView), { ssr: false, loading: PanelLoading });
-const AdminHandoverView = dynamic(() => import('@/components/admin/AdminHandoverView').then((m) => m.AdminHandoverView), { ssr: false, loading: PanelLoading });
-const AdminAnalyticsView = dynamic(() => import('@/components/admin/AdminAnalyticsView').then((m) => m.AdminAnalyticsView), { ssr: false, loading: PanelLoading });
-const AdminShortcutsView = dynamic(() => import('@/components/admin/AdminShortcutsView').then((m) => m.AdminShortcutsView), { ssr: false, loading: PanelLoading });
-const AdminLiveStreamsView = dynamic(() => import('@/components/admin/AdminLiveStreamsView').then((m) => m.AdminLiveStreamsView), { ssr: false, loading: PanelLoading });
-const AdminPayoutsView = dynamic(() => import('@/components/admin/AdminPayoutsView').then((m) => m.AdminPayoutsView), { ssr: false, loading: PanelLoading });
-const AdminSiteSettingsView = dynamic(() => import('@/components/admin/AdminSiteSettingsView').then((m) => m.AdminSiteSettingsView), { ssr: false, loading: PanelLoading });
-const AdminWalletLedgerView = dynamic(() => import('@/components/admin/AdminWalletLedgerView').then((m) => m.AdminWalletLedgerView), { ssr: false, loading: PanelLoading });
-const AdminReceivingAddressView = dynamic(() => import('@/components/admin/AdminReceivingAddressView').then((m) => m.AdminReceivingAddressView), { ssr: false, loading: PanelLoading });
-const AdminRestockView = dynamic(() => import('@/components/admin/AdminRestockView').then((m) => m.AdminRestockView), { ssr: false, loading: PanelLoading });
-const AdminRefundRequestsView = dynamic(() => import('@/components/admin/AdminRefundRequestsView').then((m) => m.AdminRefundRequestsView), { ssr: false, loading: PanelLoading });
-const AdminMerchantLoginsView = dynamic(() => import('@/components/admin/AdminMerchantLoginsView').then((m) => m.AdminMerchantLoginsView), { ssr: false, loading: PanelLoading });
-const AdminSellerProductReviewView = dynamic(() => import('@/components/admin/AdminSellerProductReviewView').then((m) => m.AdminSellerProductReviewView), { ssr: false, loading: PanelLoading });
-const AdminRetailListingReviewView = dynamic(() => import('@/components/admin/AdminRetailListingReviewView').then((m) => m.AdminRetailListingReviewView), { ssr: false, loading: PanelLoading });
-const AdminStorefrontOrdersView = dynamic(() => import('@/components/admin/AdminStorefrontOrdersView').then((m) => m.AdminStorefrontOrdersView), { ssr: false, loading: PanelLoading });
-const AdminShowcaseVideosView = dynamic(() => import('@/components/admin/AdminShowcaseVideosView').then((m) => m.AdminShowcaseVideosView), { ssr: false, loading: PanelLoading });
-const AdminWalletRechargesView = dynamic(() => import('@/components/admin/AdminWalletRechargesView').then((m) => m.AdminWalletRechargesView), { ssr: false, loading: PanelLoading });
-const AdminCommissionLedgerView = dynamic(() => import('@/components/admin/AdminCommissionLedgerView').then((m) => m.AdminCommissionLedgerView), { ssr: false, loading: PanelLoading });
-const AdminOtherViews = dynamic(() => import('@/components/admin/AdminOtherViews').then((m) => m.AdminOtherViews), { ssr: false, loading: PanelLoading });
-const AdminSearchModal = dynamic(() => import('@/components/admin/AdminSearchModal').then((m) => m.AdminSearchModal), { ssr: false });
-
-const ADMIN_PANEL_BY_TAB: Partial<Record<AdminTab, unknown>> = {
+const ADMIN_PANEL_BY_TAB: Record<AdminTab, { preload: () => Promise<unknown> }> = {
   orders: AdminOrdersView,
   drafts: AdminDraftOrdersView,
   products: AdminProductsView,
@@ -151,24 +149,8 @@ const ADMIN_PANEL_BY_TAB: Partial<Record<AdminTab, unknown>> = {
   admin_settings: AdminOtherViews,
 };
 
-const prefetchedAdminComponents = new WeakSet<object>();
-
-function prefetchAdminComponent(panel: unknown): void {
-  if (!panel || (typeof panel !== 'function' && typeof panel !== 'object')) return;
-  const key = panel as object;
-  if (prefetchedAdminComponents.has(key)) return;
-  const component = panel as { preload?: () => unknown };
-  if (!component || typeof component.preload !== 'function') return;
-  prefetchedAdminComponents.add(key);
-  try {
-    void Promise.resolve(component.preload()).catch(() => prefetchedAdminComponents.delete(key));
-  } catch {
-    prefetchedAdminComponents.delete(key);
-  }
-}
-
 function prefetchAdminTab(tab: AdminTab): void {
-  prefetchAdminComponent(ADMIN_PANEL_BY_TAB[tab]);
+  if (Object.hasOwn(ADMIN_PANEL_BY_TAB, tab)) void ADMIN_PANEL_BY_TAB[tab].preload().catch(() => {});
 }
 
 export default function AdminPage() {
@@ -205,7 +187,7 @@ export default function AdminPage() {
     const prefetchFromTarget = (event: Event) => {
       if (!(event.target instanceof Element)) return;
       if (event.target.closest('[data-prefetch-search]')) {
-        prefetchAdminComponent(AdminSearchModal);
+        void AdminSearchModal.preload().catch(() => {});
         return;
       }
       const tab = event.target.closest<HTMLElement>('[data-prefetch-tab]')?.dataset.prefetchTab as AdminTab | undefined;

@@ -810,6 +810,7 @@ export async function handleSupportAction(params: {
   attachment?: SupportAttachment | null;
   reply?: string;
   messageId?: string;
+  conversationId?: string;
   replyTo?: string;
 }): Promise<{ chat: SupportConversation | null }> {
   const email = normalizeEmail(params.email);
@@ -830,6 +831,31 @@ export async function handleSupportAction(params: {
         await removeMessage(chat, params.messageId);
         emitSupportEvent({ type: 'chat-updated', email, reason: 'delete' });
       }
+      return { chat };
+    }
+    if (['archiveChat', 'restoreChat', 'deleteChat'].includes(action)) {
+      if (role !== 'admin') throw new Error('Only admins can manage support conversations.');
+      if (!params.conversationId) throw new Error('A conversation reference is required.');
+      if (!chat || chat.id !== params.conversationId) {
+        if (action === 'deleteChat' && !chat) return { chat: null };
+        throw new Error('This conversation has changed. Refresh and try again.');
+      }
+      if (action === 'deleteChat') {
+        if (!await ensureDbMigrated()) throw new Error('Support storage is unavailable. Please retry.');
+        const backup = readDiskChats(true);
+        writeDiskChats(backup.filter(item => item.email !== email));
+        try {
+          await requireSupportDbQuery('DELETE FROM support_conversations WHERE id = $1 AND seller_email = $2', [chat.id, email]);
+        } catch (error) {
+          writeDiskChats(backup);
+          throw error;
+        }
+        emitSupportEvent({ type: 'chat-updated', email, reason: action });
+        return { chat: null };
+      }
+      chat.presence = { ...chat.presence, adminArchived: action === 'archiveChat' ? Date.now() : 0 };
+      await persistConversationToStores(chat);
+      emitSupportEvent({ type: 'chat-updated', email, reason: action });
       return { chat };
     }
     const preferredName = (() => {

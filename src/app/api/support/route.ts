@@ -123,6 +123,7 @@ export async function POST(req: Request) {
       attachment: b.attachment ?? null,
       replyTo: typeof b.replyTo === 'string' ? b.replyTo : undefined,
       reply: typeof b.reply === 'string' ? b.reply : undefined,
+      conversationId: typeof b.conversationId === 'string' ? b.conversationId : undefined,
       messageId: typeof b.messageId === 'string' ? b.messageId : undefined,
     });
 

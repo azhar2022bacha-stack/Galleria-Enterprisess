@@ -6,7 +6,7 @@ type PreviewMessage = {
   attachment?: { type: string };
 };
 type Conversation = {
-  id: string; email: string; name: string; status: string; messages: PreviewMessage[]; unreadCount?: number;
+  id: string; email: string; name: string; status: string; presence?: Record<string, number>; messages: PreviewMessage[]; unreadCount?: number;
 };
 
 export function clearAdminSupportPreview() {
@@ -17,8 +17,8 @@ export function saveAdminSupportPreview(owner: string, chats: Conversation[]) {
   if (!owner) return;
   try {
     // Cache the contact list only. Message text must reflect deletions made in other sessions.
-    const preview = chats.map(({ id, email, name, status, unreadCount }) => ({
-      id, email, name, status, unreadCount,
+    const preview = chats.map(({ id, email, name, status, presence, unreadCount }) => ({
+      id, email, name, status, presence: { adminArchived: presence?.adminArchived || 0 }, unreadCount,
       messages: [],
     }));
     sessionStorage.setItem(ADMIN_SUPPORT_PREVIEW_KEY, JSON.stringify({ owner, chats: preview }));

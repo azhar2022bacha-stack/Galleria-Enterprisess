@@ -101,6 +101,7 @@ async function run() {
     console.log('Access control, hidden messages, counts, ordering, read receipts and replies passed.');
     // Simulate a file-only send during an outage, then verify reconnection
     // restores the new message without duplicating previously saved ones.
+
     const connected = db.isDbConnected;
     db.isDbConnected = async () => false;
     await post(seller, { role: 'seller', action: 'send', text: 'Offline send' });
@@ -153,6 +154,28 @@ async function run() {
     assert.equal((await pool.query('SELECT id FROM support_messages WHERE id = ANY($1::varchar[])', [[firstId, adminId, imageId]])).rowCount, 0);
     assert.equal((await (await get('role=seller', other)).json()).chats[0].messages.length, 102);
     console.log('Admin removal, seller permissions, replies, notifications, attachments and outage recovery passed.');
+    const target = (await (await get('role=admin&email=' + second)).json()).chats[0];
+    const management = {role:'admin',email:second,conversationId:target.id};
+    await post(admin,{...management,action:'archiveChat'});
+    assert.ok((await (await get(inbox)).json()).chats.find(c=>c.email===second).presence.adminArchived);
+    await post(other,{role:'seller',action:'send',text:'Archived incoming'});
+    assert.ok((await (await get(inbox)).json()).chats.find(c=>c.email===second).presence.adminArchived);
+    await post(admin,{...management,action:'restoreChat'});
+    assert.equal((await (await get(inbox)).json()).chats.find(c=>c.email===second).presence.adminArchived,0);
+    const denied=await POST(new Request('http://localhost/api/support',{method:'POST',headers:{cookie:other},body:JSON.stringify({...management,role:'seller',action:'deleteChat'})}));
+    assert.equal(denied.status,400);
+    await post(admin,{...management,action:'deleteChat'});
+    await post(admin,{...management,action:'deleteChat'});
+    assert.ok(!(await (await get(inbox)).json()).chats.some(c=>c.email===second));
+    assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM support_messages WHERE conversation_id=$1',[target.id])).rows[0].n,0);
+    assert.ok(!fs.readFileSync('src/data/support_chats.json','utf8').includes(second));
+    await post(other,{role:'seller',action:'heartbeat'});
+    assert.ok(!(await (await get(inbox)).json()).chats.some(c=>c.email===second));
+    await post(other,{role:'seller',action:'send',text:'Fresh chat'});
+    const stale=await POST(new Request('http://localhost/api/support',{method:'POST',headers:{cookie:admin},body:JSON.stringify({...management,action:'deleteChat'})}));
+    assert.equal(stale.status,400);
+    assert.deepEqual((await (await get('role=admin&email='+second)).json()).chats[0].messages.map(m=>m.text),['Fresh chat']);
+    console.log('Archive, restore, archived incoming messages, permission checks, whole-chat deletion, retry and stale deletion passed.');
   } finally {
     await db.getPool().end();
     process.chdir(root);

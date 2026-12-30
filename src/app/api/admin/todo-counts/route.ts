@@ -28,10 +28,12 @@ export async function GET(request: Request) {
     readData('consign_orders.json'),
     readData('seller_wallet_adjustments.json'),
   ]);
+  const pendingWithdrawalIds = Array.isArray(wallet) ? wallet
+    .filter(row => row?.eventType === 'withdrawal-request' && row.withdrawal?.status === 'pending')
+    .map(row => String(row.id)) : null;
   const counts = {
     ...summarizeAdminTodoSources(recharges, owners, products, chats),
-    ...(Array.isArray(wallet) ? { withdrawals: wallet.filter(row =>
-      row?.eventType === 'withdrawal-request' && row.withdrawal?.status === 'pending').length } : {}),
+    ...(pendingWithdrawalIds ? { withdrawals: pendingWithdrawalIds.length } : {}),
   };
   const orderSummaries = Array.isArray(orders) ? orders.filter(Boolean).map((order) => ({
     id: order.id,
@@ -46,5 +48,5 @@ export async function GET(request: Request) {
     created_at: order.created_at,
     date: order.date,
   })) : null;
-  return NextResponse.json({ counts, orders: orderSummaries }, { headers: { 'Cache-Control': 'no-store, private' } });
+  return NextResponse.json({ counts, pendingWithdrawalIds, orders: orderSummaries }, { headers: { 'Cache-Control': 'no-store, private' } });
 }

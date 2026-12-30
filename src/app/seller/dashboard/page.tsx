@@ -5,8 +5,9 @@ import { useDismissMenusOnOutsideClick } from '@/hooks/useDismissMenusOnOutsideC
 import { SELLER_NOTIFICATIONS_CHANGED, sendSellerNotification } from '@/lib/sellerNotifications';
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortalView, PortalPanel } from '@/components/common/PortalPanel';
-import { SupportUnreadBadge } from '@/components/support/SupportUnreadBadge';
-import { DisputeUnreadBadge } from '@/components/disputes/DisputeUnreadBadge';
+import { useSectionBadge } from '@/hooks/useSectionBadge';
+import { useSupportBadgeCount } from '@/components/support/SupportUnreadBadge';
+import { useDisputeBadgeCount } from '@/components/disputes/DisputeUnreadBadge';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -416,7 +417,7 @@ export default function SellerDashboardPage() {
       document.removeEventListener('visibilitychange', refreshSuspension);
     };
   }, []);
-  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const [notificationIds, setNotificationIds] = useState<string[]>([]);
   const [approvalViewed, setApprovalViewed] = useState(false);
   const [grantedFunds, setGrantedFunds] = useState(0);
   const [retailGrossSales, setRetailGrossSales] = useState(0);
@@ -456,7 +457,7 @@ export default function SellerDashboardPage() {
           return Number.isFinite(createdAt) && now - createdAt >= 0 && now - createdAt <= 5 * 60 * 1000;
         });
         if (active) {
-          setUnreadNotificationCount(Number(data.unreadCount) || 0);
+          setNotificationIds(notifications.filter((item: { readAt?: string }) => !item.readAt).map((item: { id: string }) => item.id));
           const walletReturnNotification = newlyUnread.find((notification: any) =>
             String(notification.title || '').toLowerCase().includes('delivered and wallet credited')
           );
@@ -1159,7 +1160,6 @@ export default function SellerDashboardPage() {
 
   const activeQuery = queries.find((q) => q.id === selectedQueryId);
 
-  // Sidebar items in user-requested order, without notification badges.
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: AlignJustify },
     { id: 'storehouse', label: 'Storehouse', icon: Building2 },
@@ -1180,6 +1180,14 @@ export default function SellerDashboardPage() {
 
   const isAllowedWhileSuspended = (navId: string) => navId === 'dashboard' || navId === 'support';
   const effectiveActiveNav = isAccountSuspended && !isAllowedWhileSuspended(activeNav) ? 'dashboard' : activeNav;
+
+  const badgeAccount = navigationReady ? merchantProfile.email || currentEmailRef.current : '';
+  const unreadNotificationCount = useSectionBadge('seller', badgeAccount, 'notifications', notificationIds, effectiveActiveNav === 'notifications');
+  const orderBadge = useSectionBadge('seller', badgeAccount, 'orders',
+    liveOrders.filter(order => !order.outcome && order.status === 'awaiting_payment').map(order => order.id), effectiveActiveNav === 'orders');
+  const supportBadge = useSupportBadgeCount(false, badgeAccount, effectiveActiveNav === 'support');
+  const disputeBadge = useDisputeBadgeCount('seller', badgeAccount, effectiveActiveNav === 'disputes');
+  const badges: Record<string, number> = { orders: orderBadge, notifications: unreadNotificationCount, support: supportBadge, disputes: disputeBadge };
 
   if (!navigationReady) return <div className="min-h-screen bg-white" aria-busy="true" />;
 
@@ -1266,6 +1274,7 @@ export default function SellerDashboardPage() {
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = effectiveActiveNav === item.id;
+              const badge = badges[item.id] || 0;
               const isRestricted = isAccountSuspended && !isAllowedWhileSuspended(item.id);
 
               return (
@@ -1297,20 +1306,9 @@ export default function SellerDashboardPage() {
                       }`}
                     />
                     <span className="truncate">{item.label}</span>
-                    {item.id === 'disputes' && <DisputeUnreadBadge role="seller" />}
-                    {item.id === 'orders' && liveAwaitingCount > 0 && (
-                      <span
-                        aria-label={`${liveAwaitingCount} new orders awaiting seller confirmation`}
-                        title={`${liveAwaitingCount} orders are waiting for seller confirmation`}
-                        className={`ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${isActive ? 'bg-[#071324] text-[#cca23b]' : 'bg-blue-600 text-white'}`}
-                      >
-                        {liveAwaitingCount > 99 ? '99+' : liveAwaitingCount}
-                      </span>
-                    )}
-                    {item.id === 'support' && <SupportUnreadBadge />}
-                    {item.id === 'notifications' && unreadNotificationCount > 0 && (
-                      <span className={`min-w-5 h-5 px-1 rounded-full flex items-center justify-center text-[9px] font-bold ${isActive ? 'bg-blue-700 text-white' : 'bg-blue-600 text-white'}`}>
-                        {unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}
+                    {badge > 0 && (
+                      <span aria-label={badge + ' unseen ' + item.label} className={`ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${isActive ? 'bg-[#071324] text-[#cca23b]' : 'bg-blue-600 text-white'}`}>
+                        {badge > 99 ? '99+' : badge}
                       </span>
                     )}
                   </div>

@@ -582,12 +582,14 @@ export async function getSupportSummary(role: SupportRole, email?: string) {
     );
     if (rows) return {
       unreadCount: rows.rows.filter(m => !m.read).length,
+      unreadIds: rows.rows.filter(m => !m.read).map(m => m.id),
       incomingIds: rows.rows.map(m => m.id),
     };
   }
   const incoming = readDiskChats().filter(c => !email || c.email === email)
     .flatMap(c => c.messages.filter(m => m.role === incomingRole && !m.deleted && !m.hiddenFor?.includes(role)));
-  return { unreadCount: incoming.filter(m => !m.read).length, incomingIds: incoming.map(m => m.id) };
+  const unreadIds = incoming.filter(m => !m.read).map(m => m.id);
+  return { unreadCount: unreadIds.length, unreadIds, incomingIds: incoming.map(m => m.id) };
 }
 
 export async function readProfilesFromStore(keys?: string[]): Promise<Record<string, string>> {

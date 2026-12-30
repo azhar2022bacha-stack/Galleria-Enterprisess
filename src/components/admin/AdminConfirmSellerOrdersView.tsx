@@ -28,8 +28,6 @@ export interface SellerConfirmedOrder {
 
 interface AdminConfirmSellerOrdersViewProps {
   orders: SellerConfirmedOrder[];
-  readOrderIds: string[];
-  onMarkAllRead: () => void;
   onOpenConsign: () => void;
 }
 
@@ -99,12 +97,9 @@ function fuzzyTokenMatches(term: string, token: string): boolean {
 }
 export function AdminConfirmSellerOrdersView({
   orders,
-  readOrderIds,
-  onMarkAllRead,
   onOpenConsign,
 }: AdminConfirmSellerOrdersViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
-  const unreadCount = orders.filter((order) => !readOrderIds.includes(order.id)).length;
 
   const searchTerms = normalizeSearchText(searchTerm).match(/[a-z0-9]+/g) || [];
   const filteredOrders = orders.filter((order) => {
@@ -147,12 +142,6 @@ export function AdminConfirmSellerOrdersView({
             Orders sellers have confirmed by paying from their wallet. These are ready for the next fulfillment step.
           </p>
         </div>
-        <span
-          className="inline-flex min-w-9 h-9 items-center justify-center rounded-full bg-blue-100 px-3 text-sm font-bold text-blue-800"
-          aria-label={unreadCount + ' unread seller-confirmed orders'}
-        >
-          {unreadCount}
-        </span>
       </header>
 
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white p-3">
@@ -167,17 +156,6 @@ export function AdminConfirmSellerOrdersView({
             className="w-full rounded-lg border border-gray-200 bg-white py-2 pl-9 pr-3 text-xs text-gray-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
           />
         </div>
-        <span className="text-xs font-semibold text-gray-600" aria-live="polite">
-          {unreadCount} unread
-        </span>
-        <button
-          type="button"
-          onClick={onMarkAllRead}
-          disabled={unreadCount === 0}
-          className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          Mark all read
-        </button>
         <span className="text-[11px] text-gray-500">
           Showing {filteredOrders.length} of {orders.length}
         </span>
@@ -196,7 +174,6 @@ export function AdminConfirmSellerOrdersView({
         <div className="space-y-3">
           {filteredOrders.map((order, index) => {
             const orderNumber = String(order.orderNumber || order.id);
-            const isRead = readOrderIds.includes(order.id);
             const products = Array.isArray(order.products) ? order.products : [];
             const displayProducts = products.length > 0
               ? products
@@ -212,7 +189,7 @@ export function AdminConfirmSellerOrdersView({
             return (
               <article
                 key={order.id}
-                className={'rounded-2xl border p-4 shadow-2xs sm:p-5 ' + (isRead ? 'border-gray-200 bg-white' : 'border-blue-200 bg-blue-50/30')}
+                className="rounded-2xl border border-gray-200 bg-white p-4 shadow-2xs sm:p-5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex min-w-0 items-start gap-3">
@@ -227,11 +204,6 @@ export function AdminConfirmSellerOrdersView({
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    {!isRead && (
-                      <span className="rounded-full bg-blue-100 px-2.5 py-1 text-[10px] font-bold text-blue-800">
-                        Unread
-                      </span>
-                    )}
                     <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-800">
                       Seller confirmed
                     </span>

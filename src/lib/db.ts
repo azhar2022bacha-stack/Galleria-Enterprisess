@@ -273,6 +273,14 @@ async function initializeDb(): Promise<boolean> {
           created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
 
+        CREATE TABLE IF NOT EXISTS portal_badge_reads (
+          role TEXT NOT NULL,
+          account TEXT NOT NULL,
+          section TEXT NOT NULL,
+          item_id TEXT NOT NULL,
+          PRIMARY KEY (role, account, section, item_id)
+        );
+
         CREATE TABLE IF NOT EXISTS admin_accounts (
           id VARCHAR(100) PRIMARY KEY,
           email VARCHAR(255) UNIQUE NOT NULL,

@@ -1,5 +1,6 @@
 'use client';
 
+import { useSectionBadge } from '@/hooks/useSectionBadge';
 import { portalRead } from '@/lib/portalRead';
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortalView, PanelLoading, PortalPanel } from '@/components/common/PortalPanel';
@@ -14,8 +15,6 @@ import { EMPTY_ADMIN_TODO_COUNTS, fetchAdminTodoCounts, totalAdminTodoCount } fr
 import type { AdminTodoCounts } from '@/lib/adminTodoCounts';
 import { clearAdminSupportPreview } from '@/lib/adminSupportPreview';
 import { installAdminAuditTracking, recordAdminActivity } from '@/lib/adminAuditClient';
-
-const SELLER_CONFIRMATION_READ_IDS_KEY = 'galleria_admin_seller_confirmations_read_v1';
 
 function sameTodoCounts(left: AdminTodoCounts, right: AdminTodoCounts): boolean {
   return (Object.keys(left) as (keyof AdminTodoCounts)[]).every((key) => left[key] === right[key]);
@@ -168,11 +167,15 @@ export default function AdminPage() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [todoCounts, setTodoCounts] = useState<AdminTodoCounts>(EMPTY_ADMIN_TODO_COUNTS);
   const [sellerConfirmedOrders, setSellerConfirmedOrders] = useState<SellerConfirmedOrder[]>([]);
-  const [readSellerConfirmedOrderIds, setReadSellerConfirmedOrderIds] = useState<string[]>([]);
+  const [pendingWithdrawalIds, setPendingWithdrawalIds] = useState<string[]>([]);
   const seenSellerConfirmedOrderIds = useRef<Set<string> | null>(null);
   const lastLoggedAdminTab = useRef<string | null>(null);
   const waitingCount = totalAdminTodoCount(todoCounts);
-  const sellerConfirmedUnreadCount = sellerConfirmedOrders.filter((order) => !readSellerConfirmedOrderIds.includes(order.id)).length;
+  const badgeAccount = authVerified ? currentAdminEmail : '';
+  const sellerConfirmedUnreadCount = useSectionBadge('admin', badgeAccount, 'confirm_order_by_seller',
+    sellerConfirmedOrders.map(order => order.id), activeTab === 'confirm_order_by_seller');
+  const withdrawalBadgeCount = useSectionBadge('admin', badgeAccount, 'withdrawals', pendingWithdrawalIds,
+    activeTab === 'withdrawals' || activeTab === 'admin_withdrawals');
 
   useEffect(() => installAdminAuditTracking(), []);
 
@@ -261,24 +264,6 @@ export default function AdminPage() {
     });
   }, [activeTab, authVerified, isMounted, settingsSubTab]);
 
-  useEffect(() => {
-    const loadReadIds = () => {
-      try {
-        const saved = window.localStorage.getItem(SELLER_CONFIRMATION_READ_IDS_KEY);
-        const parsed = saved ? JSON.parse(saved) : [];
-        setReadSellerConfirmedOrderIds(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []);
-      } catch {
-        setReadSellerConfirmedOrderIds([]);
-      }
-    };
-    loadReadIds();
-    const handleStorage = (event: StorageEvent) => {
-      if (event.key === SELLER_CONFIRMATION_READ_IDS_KEY) loadReadIds();
-    };
-    window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
-  }, []);
-
   // Sync tab with URL query parameter on initial mount
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -352,8 +337,9 @@ export default function AdminPage() {
       refreshRequested = false;
       requestInFlight = true;
       try {
-        const nextCounts = await fetchAdminTodoCounts();
+        const { counts: nextCounts, pendingWithdrawalIds } = await fetchAdminTodoCounts();
         if (!cancelled) {
+          setPendingWithdrawalIds(pendingWithdrawalIds);
           setTodoCounts((current) => sameTodoCounts(current, nextCounts) ? current : nextCounts);
         }
       } finally {
@@ -440,14 +426,6 @@ export default function AdminPage() {
       document.removeEventListener('visibilitychange', refreshSellerConfirmations);
     };
   }, [authVerified, viewingSellerConfirmations]);
-
-  const markAllSellerConfirmationsRead = () => {
-    const nextReadIds = Array.from(new Set([...readSellerConfirmedOrderIds, ...sellerConfirmedOrders.map((order) => order.id)]));
-    setReadSellerConfirmedOrderIds(nextReadIds);
-    try {
-      window.localStorage.setItem(SELLER_CONFIRMATION_READ_IDS_KEY, JSON.stringify(nextReadIds));
-    } catch {}
-  };
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -625,7 +603,8 @@ export default function AdminPage() {
         }}
         onOpenSearch={() => setIsSearchOpen(true)}
         waitingCount={waitingCount}
-        withdrawalsCount={todoCounts.withdrawals}
+        accountEmail={badgeAccount}
+        withdrawalsCount={withdrawalBadgeCount}
         sellerConfirmedOrdersCount={sellerConfirmedUnreadCount}
         settingsSubTab={settingsSubTab}
         onSelectSettingsSubTab={(sub) => {
@@ -707,8 +686,6 @@ export default function AdminPage() {
           ) : activeTab === 'confirm_order_by_seller' ? (
             <AdminConfirmSellerOrdersView
               orders={sellerConfirmedOrders}
-              readOrderIds={readSellerConfirmedOrderIds}
-              onMarkAllRead={markAllSellerConfirmationsRead}
               onOpenConsign={() => selectTab('consign')}
             />
           ) : activeTab === 'store_exposure' ? (

@@ -317,8 +317,18 @@ export async function GET(request: Request) {
     : disputes.filter((item) => item.sellerEmail?.trim().toLowerCase() === sellerEmail);
   if (searchParams.get('summary') === '1') {
     const readerIsAdmin = adminView || (!sellerView && !adminView && Boolean(admin));
+    const author = readerIsAdmin ? 'seller' : 'admin';
+    const unreadIds = visible.flatMap(dispute => {
+      const count = Math.max(0, Number(readerIsAdmin ? dispute.unreadAdminCount : dispute.unreadSellerCount) || 0);
+      if (!count) return [];
+      const incoming = (dispute.messages || []).filter(message => message.authorRole === author);
+      const ids = incoming.slice(-count).map(message => dispute.id + ':' + message.id);
+      // Older records can include an unread opening notice without a stored message.
+      for (let index = ids.length; index < count; index++) ids.push(dispute.id + ':opening:' + (index - incoming.length));
+      return ids;
+    });
     const unreadCount = visible.reduce((total, item) => total + Math.max(0, Number(readerIsAdmin ? item.unreadAdminCount : item.unreadSellerCount) || 0), 0);
-    return NextResponse.json({ success: true, unreadCount, unreadProducts: productUnreadSummary(visible, readerIsAdmin ? 'admin' : 'seller') });
+    return NextResponse.json({ success: true, unreadCount, unreadIds, unreadProducts: productUnreadSummary(visible, readerIsAdmin ? 'admin' : 'seller') });
   }
   return NextResponse.json({ success: true, disputes: visible });
 }

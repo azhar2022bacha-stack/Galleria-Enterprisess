@@ -4,8 +4,8 @@ import { portalRead } from '@/lib/portalRead';
 import React, { useEffect, useState } from 'react';
 import { useDismissMenusOnOutsideClick } from '@/hooks/useDismissMenusOnOutsideClick';
 import Link from 'next/link';
-import { SupportUnreadBadge } from '@/components/support/SupportUnreadBadge';
-import { DisputeUnreadBadge } from '@/components/disputes/DisputeUnreadBadge';
+import { useSupportBadgeCount } from '@/components/support/SupportUnreadBadge';
+import { useDisputeBadgeCount } from '@/components/disputes/DisputeUnreadBadge';
 import { ADMIN_STORE_NAME, getAdminStoreDisplayName } from './adminStoreName';
 import {
   Search,
@@ -100,6 +100,7 @@ export type SettingsSubTab =
   | 'workflows';
 
 interface AdminSidebarProps {
+  accountEmail: string;
   activeTab: AdminTab;
   onSelectTab: (tab: AdminTab) => void;
   onOpenSearch: () => void;
@@ -126,6 +127,7 @@ function ExtensionGridIcon({ className = 'w-3.5 h-3.5' }: { className?: string }
 }
 
 export function AdminSidebar({
+  accountEmail,
   activeTab,
   onSelectTab,
   onOpenSearch,
@@ -136,6 +138,15 @@ export function AdminSidebar({
   onSelectSettingsSubTab,
   onBackToMain,
 }: AdminSidebarProps) {
+  const supportCount = useSupportBadgeCount(true, accountEmail, activeTab === 'support');
+  const disputeCount = useDisputeBadgeCount('admin', accountEmail, activeTab === 'disputes');
+  const badges: Partial<Record<AdminTab, number>> = {
+    support: supportCount,
+    disputes: disputeCount,
+    withdrawals: withdrawalsCount,
+    admin_withdrawals: withdrawalsCount,
+    confirm_order_by_seller: sellerConfirmedOrdersCount,
+  };
   const [isExtensionsOpen, setIsExtensionsOpen] = useState(true);
   const [isProductsExpanded, setIsProductsExpanded] = useState(true);
   const [isInventoryExpanded, setIsInventoryExpanded] = useState(true);
@@ -773,6 +784,7 @@ export function AdminSidebar({
               <div className="space-y-0.5 mt-0.5">
                 {extensionItems.map((item) => {
                   const isActive = activeTab === item.id;
+                  const badge = badges[item.id] || 0;
                   return (
                     <button
                       key={item.id}
@@ -799,7 +811,12 @@ export function AdminSidebar({
                           {renderExtensionIcon(item.iconType)}
                         </div>
 
-                        <span className="truncate text-[12px]">{item.label}</span>{item.id === 'disputes' && <DisputeUnreadBadge role="admin" />}{item.id==='support'&&<SupportUnreadBadge admin/>}{(item.id === 'withdrawals' || item.id === 'admin_withdrawals') && withdrawalsCount > 0 && <span className="inline-flex min-w-5 h-5 px-1.5 items-center justify-center rounded-full bg-blue-600 text-white text-[10px] font-bold">{withdrawalsCount > 99 ? '99+' : withdrawalsCount}</span>}{item.id === 'confirm_order_by_seller' && sellerConfirmedOrdersCount > 0 && <span className="inline-flex min-w-5 h-5 px-1.5 items-center justify-center rounded-full bg-blue-600 text-white text-[10px] font-bold">{sellerConfirmedOrdersCount > 99 ? '99+' : sellerConfirmedOrdersCount}</span>}
+                        <span className="truncate text-[12px]">{item.label}</span>
+                        {badge > 0 && (
+                          <span aria-label={badge + ' unseen ' + item.label} className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-blue-600 px-1.5 text-[10px] font-bold text-white">
+                            {badge > 99 ? '99+' : badge}
+                          </span>
+                        )}
                       </div>
                     </button>
                   );

@@ -93,8 +93,8 @@ function pendingStatus(status: unknown): boolean {
     normalized.includes('in review') || normalized === 'under review' || normalized === 'review';
 }
 
-function getPendingWithdrawalCount(): number {
-  if (typeof window === 'undefined') return 0;
+function getLocalPendingWithdrawalIds(): string[] {
+  if (typeof window === 'undefined') return [];
   try {
     const transactionKeys: string[] = [];
     for (let index = 0; index < window.localStorage.length; index += 1) {
@@ -105,7 +105,6 @@ function getPendingWithdrawalCount(): number {
     }
 
     const seen = new Set<string>();
-    let count = 0;
     for (const key of transactionKeys) {
       readLocalArray(key).forEach((transaction, index) => {
         if (String(transaction?.type || '').toLowerCase() !== 'withdrawal') return;
@@ -113,12 +112,11 @@ function getPendingWithdrawalCount(): number {
         const id = `${key}:${String(transaction?.id || index)}`;
         if (seen.has(id)) return;
         seen.add(id);
-        count += 1;
       });
     }
-    return count;
+    return [...seen];
   } catch {
-    return 0;
+    return [];
   }
 }
 
@@ -233,7 +231,7 @@ export function summarizeAdminTodoSources(recharges: unknown, ownersData: unknow
   };
 }
 
-export async function fetchAdminTodoCounts(): Promise<AdminTodoCounts> {
+export async function fetchAdminTodoCounts() {
   const data = await getJson('/api/admin/todo-counts');
   const now = Date.now();
   const orderData = Array.isArray(data?.orders) ? data : null;
@@ -247,10 +245,12 @@ export async function fetchAdminTodoCounts(): Promise<AdminTodoCounts> {
   );
   const refunds = readLocalArray('galleria_seller_refunds');
   const pendingRefunds = refunds.filter((refund) => String(refund?.status || '').toLowerCase() === 'pending').length;
+  const pendingWithdrawalIds: string[] = Array.isArray(data?.pendingWithdrawalIds)
+    ? data.pendingWithdrawalIds : getLocalPendingWithdrawalIds();
   const nextCounts: AdminTodoCounts = {
     ...lastSuccessfulTodoCounts,
     ...data?.counts,
-    withdrawals: data?.counts?.withdrawals ?? getPendingWithdrawalCount(),
+    withdrawals: data?.counts?.withdrawals ?? pendingWithdrawalIds.length,
     refundRequests: pendingRefunds,
     merchantOverdue: hasOrderSnapshot
       ? orders.filter((order) => orderIsMerchantOverdue(order, now)).length
@@ -263,5 +263,5 @@ export async function fetchAdminTodoCounts(): Promise<AdminTodoCounts> {
       : lastSuccessfulTodoCounts.newSellerOrders,
   };
   lastSuccessfulTodoCounts = nextCounts;
-  return nextCounts;
+  return { counts: nextCounts, pendingWithdrawalIds };
 }

@@ -1,9 +1,11 @@
 'use client';
+import { useSectionBadge } from '@/hooks/useSectionBadge';
 import { portalRead } from '@/lib/portalRead';
 import { useEffect, useRef, useState } from 'react';
 
-export function SupportUnreadBadge({ admin = false }: { admin?: boolean }) {
-  const [count, setCount] = useState(0);
+export function useSupportBadgeCount(admin: boolean, email: string, open: boolean) {
+  const [unreadIds, setUnreadIds] = useState<string[]>([]);
+  const count = useSectionBadge(admin ? 'admin' : 'seller', email, 'support', unreadIds, open);
   const seen = useRef<Set<string> | null>(null);
   const audio = useRef<AudioContext | null>(null);
 
@@ -19,12 +21,8 @@ export function SupportUnreadBadge({ admin = false }: { admin?: boolean }) {
       if (stopped || requestInFlight || document.visibilityState === 'hidden') return;
       requestInFlight = true;
       try {
-        let email = '';
-        if (!admin) {
-          try { email = JSON.parse(localStorage.getItem('galleria_active_seller') || '{}').email || ''; } catch {}
-          if (!email) return;
-        }
-        const query = new URLSearchParams({ summary: '1' });
+        if (!email) return;
+        const query = new URLSearchParams({ summary: '1', role: admin ? 'admin' : 'seller' });
         if (!admin) query.set('email', email);
         const response = await portalRead(`/api/support?${query}`);
         if (!response.ok) return;
@@ -32,7 +30,7 @@ export function SupportUnreadBadge({ admin = false }: { admin?: boolean }) {
         if (stopped) return;
         const ids = new Set<string>(Array.isArray(data.incomingIds) ? data.incomingIds : []);
         const hasNewMessage = seen.current !== null && Array.from(ids).some((id) => !seen.current?.has(id));
-        setCount(Math.max(0, Number(data.unreadCount) || 0));
+        setUnreadIds(Array.isArray(data.unreadIds) ? data.unreadIds : []);
         if (hasNewMessage && audio.current?.state === 'running') {
           const context = audio.current;
           const oscillator = context.createOscillator();
@@ -64,10 +62,10 @@ export function SupportUnreadBadge({ admin = false }: { admin?: boolean }) {
       document.removeEventListener('visibilitychange', poll);
       document.removeEventListener('pointerdown', unlock);
       audio.current?.close().catch(() => {});
+      audio.current = null;
+      seen.current = null;
     };
-  }, [admin]);
+  }, [admin, email]);
 
-  return count > 0
-    ? <span aria-label={`${count} unread support messages`} className="ml-auto inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-blue-600 px-1.5 text-[10px] font-bold text-white">{count}</span>
-    : null;
+  return count;
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { useSectionBadge } from '@/hooks/useSectionBadge';
 import { portalRead } from '@/lib/portalRead';
 import { useEffect, useState } from 'react';
 
@@ -61,8 +62,9 @@ export function DisputeProductUnreadBadge({ count }: { count: number }) {
   );
 }
 
-export function DisputeUnreadBadge({ role }: { role: 'admin' | 'seller' }) {
-  const [count, setCount] = useState(0);
+export function useDisputeBadgeCount(role: 'admin' | 'seller', email: string, open: boolean) {
+  const [ids, setIds] = useState<string[]>([]);
+  const count = useSectionBadge(role, email, 'disputes', ids, open);
 
   useEffect(() => {
     let active = true;
@@ -74,7 +76,7 @@ export function DisputeUnreadBadge({ role }: { role: 'admin' | 'seller' }) {
         const response = await portalRead(`/api/consign/disputes?scope=${role}&summary=1`);
         if (!response.ok) return;
         const result = await response.json();
-        if (active && result?.success) setCount(Math.max(0, Number(result.unreadCount) || 0));
+        if (active && result?.success) setIds(Array.isArray(result.unreadIds) ? result.unreadIds : []);
       } catch {
         // Keep the last known unread count if the request temporarily fails.
       } finally { pending = false; }
@@ -88,15 +90,7 @@ export function DisputeUnreadBadge({ role }: { role: 'admin' | 'seller' }) {
       window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
     };
-  }, [role]);
+  }, [role, email]);
 
-  if (!count) return null;
-  return (
-    <span
-      aria-label={`${count} unread dispute messages`}
-      className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-blue-600 px-1.5 text-[10px] font-bold text-white"
-    >
-      {count > 99 ? '99+' : count}
-    </span>
-  );
+  return count;
 }

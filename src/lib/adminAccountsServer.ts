@@ -9,6 +9,16 @@ import { validateAdminPermissions, type AdminPermission } from '@/lib/adminPermi
 const DATA_FILE = path.join(process.cwd(), 'src', 'data', 'admin_accounts.json');
 const PASSWORD_BYTES = 64;
 
+export class AdminAccountStorageError extends Error {
+  constructor() { super('Administrator accounts are temporarily unavailable. Please try again.'); }
+}
+
+export class AdminCredentialsChangedError extends Error {
+  constructor() { super('The account changed while saving. Reload the administrator and try again.'); }
+}
+
+const ACCOUNT_COLUMNS = 'id, email, is_root, status, password_hash, password_salt, created_at, last_login, permissions, session_version, display_name';
+
 export interface AdminAccountRecord {
   id: string;
   email: string;
@@ -58,7 +68,7 @@ function toIso(value: string | Date | null | undefined): string | undefined {
 function fromDb(row: DbAdminRow): AdminAccountRecord {
   return {
     id: row.id,
-    email: row.email,
+    email: normalizeEmail(row.email),
     isRoot: Boolean(row.is_root),
     status: row.status,
     passwordHash: row.password_hash,
@@ -81,11 +91,18 @@ function readFileAccounts(): AdminAccountRecord[] {
   }
 }
 
+// The JSON file is a best-effort backup, never an alternate credential source.
+// A backup write failure must not turn a committed database save into a failed save.
 function writeFileAccounts(accounts: AdminAccountRecord[]): void {
-  fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
   const tempFile = `${DATA_FILE}.${randomUUID()}.tmp`;
-  fs.writeFileSync(tempFile, JSON.stringify(accounts, null, 2), 'utf8');
-  fs.renameSync(tempFile, DATA_FILE);
+  try {
+    fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
+    fs.writeFileSync(tempFile, JSON.stringify(accounts, null, 2), { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(tempFile, DATA_FILE);
+  } catch {
+    console.warn('Administrator database save succeeded, but the local backup could not be refreshed.');
+    try { fs.unlinkSync(tempFile); } catch { /* No temporary file to remove. */ }
+  }
 }
 
 async function readAccountsFromPrimaryStore(): Promise<AdminAccountRecord[]> {
@@ -93,29 +110,27 @@ async function readAccountsFromPrimaryStore(): Promise<AdminAccountRecord[]> {
     `SELECT id, email, is_root, status, password_hash, password_salt, created_at, last_login, permissions, session_version, display_name
      FROM admin_accounts ORDER BY is_root DESC, created_at ASC`
   );
-  if (!result) {
-    if (process.env.DATABASE_URL) throw new Error('Admin account storage is unavailable. Please try again.');
-    return readFileAccounts();
-  }
+  if (!result) throw new AdminAccountStorageError();
 
   let accounts = result.rows.map(fromDb);
   const diskAccounts = readFileAccounts();
   if (accounts.length === 0 && diskAccounts.length > 0) {
     for (const diskAccount of diskAccounts) {
-      await dbQuery(
+      const inserted = await dbQuery(
         `INSERT INTO admin_accounts (id, email, role, is_root, status, password_hash, password_salt, created_at, last_login, permissions, session_version, display_name)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12) ON CONFLICT DO NOTHING`,
         [diskAccount.id, diskAccount.email, diskAccount.isRoot ? 'admin·root' : 'Admin', diskAccount.isRoot, diskAccount.status, diskAccount.passwordHash, diskAccount.passwordSalt, diskAccount.createdAt, diskAccount.lastLogin || null, JSON.stringify(diskAccount.permissions ?? []), diskAccount.sessionVersion ?? 0, diskAccount.displayName || '']
       );
+      if (!inserted) throw new AdminAccountStorageError();
     }
     const migrated = await dbQuery<DbAdminRow>(
       `SELECT id, email, is_root, status, password_hash, password_salt, created_at, last_login, permissions, session_version, display_name
        FROM admin_accounts ORDER BY is_root DESC, created_at ASC`
     );
-    if (migrated) accounts = migrated.rows.map(fromDb);
+    if (!migrated) throw new AdminAccountStorageError();
+    accounts = migrated.rows.map(fromDb);
   }
-  // Keep a fallback copy intact if the primary database has no rows yet and migration did not complete.
-  if (accounts.length === 0 && diskAccounts.length > 0) return diskAccounts;
+  if (accounts.length === 0 && diskAccounts.length > 0) throw new AdminAccountStorageError();
   accounts.sort((left, right) => Number(right.isRoot) - Number(left.isRoot) || left.createdAt.localeCompare(right.createdAt));
   if (JSON.stringify(accounts) !== JSON.stringify(diskAccounts)) writeFileAccounts(accounts);
   return accounts;
@@ -171,18 +186,12 @@ async function insertAccount(input: {
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11) RETURNING id`,
     [record.id, record.email, record.isRoot ? 'admin·root' : 'Admin', record.isRoot, record.status, record.passwordHash, record.passwordSalt, record.createdAt, JSON.stringify(record.permissions), record.sessionVersion, record.displayName]
   );
-  if (!inserted) {
-    if (process.env.DATABASE_URL) throw new Error('Unable to save the admin account. Please try again.');
-    const accounts = readFileAccounts();
-    if (accounts.some((account) => account.email === email)) throw new Error('An admin account with this email already exists.');
-    accounts.push(record);
-    writeFileAccounts(accounts);
-  } else {
-    const accounts = readFileAccounts().filter((account) => account.email !== email);
-    accounts.push(record);
-    writeFileAccounts(accounts);
-  }
-  return record;
+  if (!inserted || !(inserted.rowCount || 0)) throw new AdminAccountStorageError();
+  const saved = await confirmSavedPassword(record.id, input.password);
+  const accounts = readFileAccounts().filter(account => account.id !== saved.id);
+  accounts.push(saved);
+  writeFileAccounts(accounts);
+  return saved;
 }
 
 /** Seed the first root account from environment configuration when set. */
@@ -206,18 +215,25 @@ export async function getAdminAccounts(): Promise<AdminAccountRecord[]> {
 
 export async function getAdminAccountByEmail(email: string): Promise<AdminAccountRecord | null> {
   const normalized = normalizeEmail(email);
-  return (await getAdminAccounts()).find((account) => account.email === normalized) || null;
+  const find = () => dbQuery<DbAdminRow>(
+    `SELECT ${ACCOUNT_COLUMNS} FROM admin_accounts WHERE LOWER(BTRIM(email)) = $1 LIMIT 2`, [normalized],
+  );
+  let result = await find();
+  if (!result) throw new AdminAccountStorageError();
+  if (!result.rows.length) {
+    // Preserve first-time bootstrap/import, but never authenticate a disk-only row.
+    await getAdminAccounts();
+    result = await find();
+    if (!result) throw new AdminAccountStorageError();
+  }
+  if (result.rows.length > 1) throw new Error('More than one administrator uses this email. Contact the owner.');
+  return result.rows[0] ? fromDb(result.rows[0]) : null;
 }
 
 export async function getAdminAccountById(id: string): Promise<AdminAccountRecord | null> {
-  // Check status on every request without loading and mirroring every administrator.
-  const result = await dbQuery<DbAdminRow>(
-    'SELECT id, email, is_root, status, password_hash, password_salt, created_at, last_login, permissions, session_version, display_name FROM admin_accounts WHERE id = $1',
-    [id],
-  );
-  if (result) return result.rows[0] ? fromDb(result.rows[0]) : null;
-  if (process.env.DATABASE_URL) return null; // Fail closed rather than authorize a stale disk copy.
-  return readFileAccounts().find(account => account.id === id) || null;
+  const result = await dbQuery<DbAdminRow>(`SELECT ${ACCOUNT_COLUMNS} FROM admin_accounts WHERE id = $1`, [id]);
+  // Session checks fail closed during outages, including the default database configuration.
+  return result?.rows[0] ? fromDb(result.rows[0]) : null;
 }
 
 export function toPublicAdminAccount(account: AdminAccountRecord): PublicAdminAccount {
@@ -241,6 +257,14 @@ export async function verifyAdminPassword(account: AdminAccountRecord, password:
   return computed.length === expected.length && timingSafeEqual(computed, expected);
 }
 
+async function confirmSavedPassword(id: string, password: string): Promise<AdminAccountRecord> {
+  const result = await dbQuery<DbAdminRow>(`SELECT ${ACCOUNT_COLUMNS} FROM admin_accounts WHERE id = $1`, [id]);
+  if (!result) throw new AdminAccountStorageError();
+  const saved = result.rows[0] ? fromDb(result.rows[0]) : null;
+  if (!saved || !(await verifyAdminPassword(saved, password))) throw new AdminCredentialsChangedError();
+  return saved;
+}
+
 async function updateAccount(id: string, patch: Partial<AdminAccountRecord>): Promise<boolean> {
   const result = await dbQuery(
     `UPDATE admin_accounts SET
@@ -253,24 +277,16 @@ async function updateAccount(id: string, patch: Partial<AdminAccountRecord>): Pr
       patch.lastLogin ?? null, patch.permissions ? JSON.stringify(patch.permissions) : null,
       patch.displayName ?? null, Boolean(patch.passwordHash || patch.status)],
   );
-  if (!result && process.env.DATABASE_URL) throw new Error('Admin account storage is unavailable. No changes were saved.');
+  if (!result) throw new AdminAccountStorageError();
   if (result?.rows[0]) patch.sessionVersion = Number(result.rows[0].session_version);
 
-  if (result) {
-    if (!(result.rowCount || 0)) return false;
-    const accounts = readFileAccounts();
-    const index = accounts.findIndex((account) => account.id === id);
-    if (index >= 0) {
-      accounts[index] = { ...accounts[index], ...patch };
-      writeFileAccounts(accounts);
-    }
-    return true;
-  }
+  if (!(result.rowCount || 0)) return false;
   const accounts = readFileAccounts();
-  const index = accounts.findIndex((account) => account.id === id);
-  if (index < 0) return false;
-  accounts[index] = { ...accounts[index], ...patch, sessionVersion: (accounts[index].sessionVersion ?? 0) + (patch.passwordHash || patch.status ? 1 : 0) };
-  writeFileAccounts(accounts);
+  const index = accounts.findIndex(account => account.id === id);
+  if (index >= 0) {
+    accounts[index] = { ...accounts[index], ...patch };
+    writeFileAccounts(accounts);
+  }
   return true;
 }
 
@@ -278,11 +294,21 @@ export async function updateAdminPassword(id: string, newPassword: string): Prom
   ensureComplexPassword(newPassword);
   const salt = randomBytes(16).toString('hex');
   const passwordHash = await makePasswordHash(newPassword, salt);
-  return updateAccount(id, { passwordHash, passwordSalt: salt });
+  const updated = await updateAccount(id, { passwordHash, passwordSalt: salt });
+  if (updated) await confirmSavedPassword(id, newPassword);
+  return updated;
 }
 
-export async function setAdminLastLogin(id: string): Promise<void> {
-  await updateAccount(id, { lastLogin: new Date().toISOString() });
+// Issue a session only if the credential version verified by login is still current.
+export async function completeAdminSignIn(account: AdminAccountRecord): Promise<AdminAccountRecord | null> {
+  const result = await dbQuery<DbAdminRow>(
+    `UPDATE admin_accounts SET last_login = CURRENT_TIMESTAMP
+     WHERE id = $1 AND status = 'Active' AND session_version = $2
+       AND password_hash = $3 AND password_salt = $4 RETURNING ${ACCOUNT_COLUMNS}`,
+    [account.id, account.sessionVersion, account.passwordHash, account.passwordSalt],
+  );
+  if (!result) throw new AdminAccountStorageError();
+  return result.rows[0] ? fromDb(result.rows[0]) : null;
 }
 
 export async function createAdminAccount(email: string, password: string, permissions: unknown = [], displayName = ''): Promise<AdminAccountRecord> {
@@ -311,16 +337,9 @@ export async function removeAdminAccount(id: string): Promise<boolean> {
   const account = await getAdminAccountById(id);
   if (!account || account.isRoot) return false;
   const result = await dbQuery(`DELETE FROM admin_accounts WHERE id = $1 AND is_root = FALSE RETURNING id`, [id]);
-  if (result) {
-    if (!(result.rowCount || 0)) return false;
-    writeFileAccounts(readFileAccounts().filter((entry) => entry.id !== id));
-    return true;
-  }
-  if (process.env.DATABASE_URL) throw new Error('Unable to remove the account. Please try again.');
-  const accounts = readFileAccounts();
-  const next = accounts.filter((entry) => entry.id !== id || entry.isRoot);
-  if (next.length === accounts.length) return false;
-  writeFileAccounts(next);
+  if (!result) throw new AdminAccountStorageError();
+  if (!(result.rowCount || 0)) return false;
+  writeFileAccounts(readFileAccounts().filter(entry => entry.id !== id));
   return true;
 }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ShieldCheck, Search, Plus, KeyRound, UserRound, Check } from 'lucide-react';
 import { ADMIN_PERMISSIONS, type AdminPermission } from '@/lib/adminPermissions';
 import type { PublicAdminAccount } from '@/lib/adminAccountsServer';
@@ -24,6 +24,10 @@ export function AdminAccessView() {
   const [search, setSearch] = useState('');
   const [accountSearch, setAccountSearch] = useState('');
   const [resetOpen, setResetOpen] = useState(false);
+  const saving = useRef(false);
+  // Keep the exact successful submission only in this component's memory.
+  // Never persist credentials to browser storage or send them to the audit log.
+  const [savedLogin, setSavedLogin] = useState<{ email: string; password: string; url: string } | null>(null);
   const account = accounts.find(item => item.id === selected);
 
   async function load() {
@@ -38,6 +42,8 @@ export function AdminAccessView() {
   }, []);
 
   function edit(item?: PublicAdminAccount) {
+    if (saving.current) return;
+    setSavedLogin(null);
     setSelected(item?.id ?? null);
     setName(item?.displayName || '');
     setEmail(item?.email || '');
@@ -50,7 +56,9 @@ export function AdminAccessView() {
     setMessage('');
   }
 
-  async function save(method: string, body: object, success: string, after?: () => void) {
+  async function save(method: string, body: { password?: string; newPassword?: string; [key: string]: unknown }, success: string) {
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true);
     setError('');
     setMessage('');
@@ -60,7 +68,16 @@ export function AdminAccessView() {
       });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.error || 'The change could not be saved.');
-      after?.();
+      if (method === 'POST' && data.account) {
+        setSelected(data.account.id);
+        setName(data.account.displayName || '');
+        setEmail(data.account.email);
+        setPermissions(data.account.permissions || []);
+      }
+      const submittedPassword = body.newPassword ?? body.password;
+      if (submittedPassword && data.account?.email) {
+        setSavedLogin({ email: data.account.email, password: submittedPassword, url: window.location.origin + '/admin/login' });
+      }
       setPassword('');
       setConfirmPassword('');
       setResetOpen(false);
@@ -68,7 +85,12 @@ export function AdminAccessView() {
       try { await load(); } catch { setError('Change saved. Refresh the account list to see the latest details.'); }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Please try again.');
-    } finally { setBusy(false); }
+    } finally { saving.current = false; setBusy(false); }
+  }
+
+  async function copyLogin(value: string, label: string) {
+    try { await navigator.clipboard.writeText(value); setMessage(`${label} copied.`); }
+    catch { setError('Copy was blocked by your browser. Allow clipboard access or copy the value before saving.'); }
   }
 
   function generatePassword() {
@@ -90,6 +112,13 @@ export function AdminAccessView() {
     </header>
     {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
     {message && <p role="status" className="flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800"><Check size={16} />{message}</p>}
+    {savedLogin && <section aria-label="Saved administrator login" className="space-y-3 rounded-xl border border-blue-200 bg-blue-50 p-4">
+      <h2 className="font-semibold text-blue-950">Administrator login saved and verified</h2>
+      <p className="break-all text-sm text-blue-900">Email: <strong>{savedLogin.email}</strong></p>
+      <p className="break-all text-sm text-blue-900">Login: {savedLogin.url}</p>
+      <div className="flex flex-wrap gap-2"><button type="button" className={button} onClick={() => void copyLogin(savedLogin.email, 'Email')}>Copy email</button><button type="button" className={button} onClick={() => void copyLogin(savedLogin.password, 'Saved password')}>Copy saved password</button><button type="button" className={button} onClick={() => void copyLogin(savedLogin.url, 'Login link')}>Copy login link</button><button type="button" className={button} onClick={() => setSavedLogin(null)}>Dismiss</button></div>
+      <p className="text-xs text-blue-900">Share these details privately. Test the new account in a private window. The password can only be copied here until you leave this page or choose another account.</p>
+    </section>}
     <div className="grid items-start gap-6 xl:grid-cols-[320px_1fr]">
       <section className="rounded-xl border border-gray-200 bg-white p-4">
         <h2 className="font-semibold text-gray-900">Your team <span className="text-sm font-normal text-gray-400">({accounts.length})</span></h2>
@@ -110,8 +139,7 @@ export function AdminAccessView() {
           void save(selected ? 'PATCH' : 'POST', selected
             ? { id: selected, action: 'permissions', permissions, displayName: name }
             : { email, password, confirmPassword, permissions, displayName: name },
-          selected ? 'Permissions saved. They apply to the next request.' : 'Administrator created. Share the email, password and admin login link privately.',
-          selected ? undefined : () => edit());
+          selected ? 'Permissions saved. They apply to the next request.' : 'Administrator created. The saved login details are shown above.');
         }}>
           <fieldset disabled={busy || loading} className="min-w-0">
             <div className="space-y-5 p-5 sm:p-6">
@@ -140,15 +168,17 @@ export function AdminAccessView() {
           </fieldset>
         </form>
         {account && <div className="space-y-4 border-t border-gray-200 p-5 sm:p-6">
-          <div className="flex flex-wrap gap-3"><button className={button + ' flex items-center gap-2'} disabled={busy} onClick={() => { setResetOpen(!resetOpen); setPassword(''); setConfirmPassword(''); setShowPassword(false); }}><KeyRound size={16} />Reset password</button>
+          <div className="flex flex-wrap gap-3"><button className={button + ' flex items-center gap-2'} disabled={busy} onClick={() => { setResetOpen(!resetOpen); setSavedLogin(null); setPassword(''); setConfirmPassword(''); setShowPassword(false); }}><KeyRound size={16} />Reset password</button>
             <button className={button} disabled={busy} onClick={() => {
               const status = account.status === 'Active' ? 'Suspended' : 'Active';
               if (window.confirm(`${status === 'Suspended' ? 'Suspend' : 'Reactivate'} access for ${account.email}? Existing sign-ins will be ended.`)) void save('PATCH', { id: account.id, status }, `Account ${status.toLowerCase()}.`);
             }}>{account.status === 'Active' ? 'Suspend access' : 'Reactivate access'}</button></div>
           {resetOpen && <form className="space-y-3 rounded-lg bg-gray-50 p-4" onSubmit={event => { event.preventDefault(); void save('PATCH', { id: account.id, action: 'reset-password', newPassword: password, confirmPassword }, 'Password reset. Previous sign-ins are no longer valid.'); }}>
-            <p className="text-sm text-gray-600">Set a new password and share it privately with this administrator.</p>
+            <fieldset disabled={busy} className="space-y-3 min-w-0">
+            <p className="break-all text-sm text-gray-600">Set a new password for <strong>{account.email}</strong> and share it privately.</p>
             <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">New password<input className={field} type={showPassword ? 'text' : 'password'} required minLength={12} maxLength={256} autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} /></label><label className="text-sm">Confirm password<input className={field} type={showPassword ? 'text' : 'password'} required minLength={12} maxLength={256} autoComplete="new-password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} /></label></div>
             <div className="flex flex-wrap gap-3"><button type="button" disabled={busy} className={button} onClick={generatePassword}>Generate password</button><button type="button" className={button} onClick={() => setShowPassword(!showPassword)}>{showPassword ? 'Hide' : 'Show'} password</button><button disabled={busy} className={button} type="submit">Save new password</button></div>
+            </fieldset>
           </form>}
         </div>}
       </section>

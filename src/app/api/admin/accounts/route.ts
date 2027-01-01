@@ -1,6 +1,8 @@
 import { recordAdminAuditEvent } from '@/lib/adminAuditServer';
 import { NextResponse } from 'next/server';
 import {
+  AdminAccountStorageError,
+  AdminCredentialsChangedError,
   createAdminAccount,
   getAdminAccountById,
   setAdminPermissions,
@@ -50,7 +52,7 @@ export async function POST(request: Request) {
     await logAccessChange(request, admin.email, account.id, 'Created delegated administrator', JSON.stringify(account.permissions));
     return NextResponse.json({ success: true, account: toPublicAdminAccount(account) }, { status: 201 });
   } catch (error) {
-    return NextResponse.json({ success: false, error: error instanceof Error ? error.message : 'Unable to create the admin account.' }, { status: 400 });
+    return NextResponse.json({ success: false, error: error instanceof Error ? error.message : 'Unable to create the admin account.' }, { status: error instanceof AdminAccountStorageError ? 503 : error instanceof AdminCredentialsChangedError ? 409 : 400 });
   }
 }
 
@@ -88,7 +90,7 @@ export async function PATCH(request: Request) {
       if (body.newPassword !== body.confirmPassword) return NextResponse.json({ success: false, error: 'Passwords do not match.' }, { status: 400 });
       const updated = await updateAdminPassword(id, String(body.newPassword || ''));
       if (updated) await logAccessChange(request, admin.email, id, 'Reset administrator password');
-      return NextResponse.json({ success: updated }, { status: updated ? 200 : 400 });
+      return NextResponse.json({ success: updated, ...(updated ? { account: toPublicAdminAccount(target) } : { error: 'This administrator could not be updated. Reload and try again.' }) }, { status: updated ? 200 : 400 });
     }
     if (id === admin.id) return NextResponse.json({ success: false, error: 'You cannot suspend your own account.' }, { status: 400 });
     const status = body.status === 'Suspended' ? 'Suspended' : body.status === 'Active' ? 'Active' : null;
@@ -98,7 +100,7 @@ export async function PATCH(request: Request) {
     await logAccessChange(request, admin.email, id, 'Changed administrator status', status);
     return NextResponse.json({ success: true });
   } catch (error) {
-    return NextResponse.json({ success: false, error: error instanceof Error ? error.message : 'Unable to update the admin account.' }, { status: 400 });
+    return NextResponse.json({ success: false, error: error instanceof Error ? error.message : 'Unable to update the admin account.' }, { status: error instanceof AdminAccountStorageError ? 503 : error instanceof AdminCredentialsChangedError ? 409 : 400 });
   }
 }
 

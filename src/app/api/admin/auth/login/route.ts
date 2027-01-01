@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAdminAccountByEmail, setAdminLastLogin, toPublicAdminAccount, verifyAdminPassword } from '@/lib/adminAccountsServer';
+import { AdminAccountStorageError, getAdminAccountByEmail, completeAdminSignIn, toPublicAdminAccount, verifyAdminPassword } from '@/lib/adminAccountsServer';
 import { ADMIN_SESSION_COOKIE, ADMIN_SESSION_MAX_AGE, createAdminSessionToken } from '@/lib/adminSession';
 import { recordAdminAuditEvent } from '@/lib/adminAuditServer';
 
@@ -49,8 +49,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'This admin account is suspended. Contact admin·root for access.' }, { status: 403 });
     }
 
-    const token = createAdminSessionToken(account);
-    await setAdminLastLogin(account.id);
+    const signedInAccount = await completeAdminSignIn(account);
+    if (!signedInAccount) return NextResponse.json({ success: false, error: 'This account changed during sign-in. Please use the latest password and try again.' }, { status: 409 });
+    const token = createAdminSessionToken(signedInAccount);
     await logSignInEvent(request, {
       actionText: `Admin signed in as ${account.email}`,
       details: `${account.isRoot ? 'Main admin' : 'Admin'} account sign-in succeeded.`,
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
       success: true,
       actor: account.email,
     });
-    const response = NextResponse.json({ success: true, account: toPublicAdminAccount(account) });
+    const response = NextResponse.json({ success: true, account: toPublicAdminAccount(signedInAccount) }, { headers: { 'Cache-Control': 'no-store, private' } });
     response.cookies.set(ADMIN_SESSION_COOKIE, token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
@@ -72,6 +73,6 @@ export async function POST(request: Request) {
     return response;
   } catch (error) {
     console.error('Admin sign-in failed:', error);
-    return NextResponse.json({ success: false, error: 'Admin sign-in is not configured correctly.' }, { status: 503 });
+    return NextResponse.json({ success: false, error: error instanceof AdminAccountStorageError ? 'Admin sign-in is temporarily unavailable. Your credentials could not be checked. Please try again.' : 'Admin sign-in is temporarily unavailable. Please try again.' }, { status: 503 });
   }
 }

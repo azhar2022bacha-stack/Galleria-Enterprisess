@@ -7,6 +7,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const ts = require('typescript');
 const { Client } = require('pg');
+const { spawnSync } = require('node:child_process');
 const root = process.cwd();
 const url = new URL(process.env.ADMIN_ACCESS_TEST_DATABASE_URL);
 assert.ok(['localhost', '127.0.0.1'].includes(url.hostname), 'Local test database required');
@@ -82,6 +83,7 @@ async function run() {
     assert.equal(signedIn.status, 200);
     const cookie = signedIn.headers.get('set-cookie').split(';')[0];
     assert.ok(signedIn.headers.get('set-cookie').includes('HttpOnly'));
+    assert.ok((await signedIn.json()).account.lastLogin, 'Login response includes the committed login timestamp');
     assert.deepEqual((await (await session.GET(request('/api/admin/auth/session', 'GET', cookie))).json()).account.permissions, created.permissions);
     assert.equal((await support.GET(request('/api/support?role=admin&view=inbox', 'GET', cookie))).status, 200);
     denied(await withdrawals.GET(request('/api/admin/withdrawals', 'GET', cookie)));
@@ -129,6 +131,85 @@ async function run() {
     assert.equal((await call('PATCH', { action: 'change-password', currentPassword: newPassword, newPassword: password, confirmPassword: password }, resetCookie)).status, 200);
     assert.equal(await sessions.getRequestAdmin(request('/api/admin/auth/session', 'GET', resetCookie)), null);
     console.log('Live permission changes, protected owner, suspension, reactivation and password session revocation passed.');
+
+    // Exact password handling, independent account edits and a fresh worker process.
+    const specialPassword = '  Exact-Space-Ünicode9!  ';
+    const multi = await accounts.createAdminAccount(' MixedCase@example.test ', specialPassword, ['support']);
+    assert.equal((await login.POST(request('/api/admin/auth/login', 'POST', '', { email: ' MIXEDCASE@EXAMPLE.TEST ', password: specialPassword }))).status, 200);
+    assert.equal((await login.POST(request('/api/admin/auth/login', 'POST', '', { email: multi.email, password: specialPassword.trim() }))).status, 401, 'Passwords must not be silently trimmed');
+    const stale = await accounts.getAdminAccountById(multi.id);
+    await Promise.all([
+      accounts.setAdminPermissions(multi.id, ['consign_product_queries'], 'Updated team'),
+      accounts.updateAdminPassword(multi.id, 'Fresh-Worker-Password9!'),
+    ]);
+    assert.equal(await accounts.completeAdminSignIn(stale), null, 'A reset during sign-in cannot issue an already-invalid session');
+    const latest = await accounts.getAdminAccountById(multi.id);
+    assert.deepEqual(latest.permissions, ['consign_product_queries']);
+
+    // A stale/corrupt backup must not change the primary credential lookup.
+    fs.writeFileSync('src/data/admin_accounts.json', '{corrupt-backup');
+    const workerSource = `
+      const fs = require(${JSON.stringify(require.resolve('node:fs'))});
+      const ts = require(${JSON.stringify(require.resolve('typescript'))});
+      const sourceRoot = ${JSON.stringify(root.replaceAll('\\', '/'))};
+      require.extensions['.ts'] = (mod, file) => {
+        const source = fs.readFileSync(file, 'utf8').replaceAll("from '@/", "from '" + sourceRoot + '/src/');
+        mod._compile(ts.transpileModule(source, {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,file);
+      };
+      (async()=>{
+        const login = require(sourceRoot+'/src/app/api/admin/auth/login/route.ts');
+        const session = require(sourceRoot+'/src/app/api/admin/auth/session/route.ts');
+        const credentials = JSON.parse(fs.readFileSync(0,'utf8'));
+        const response = await login.POST(new Request('http://localhost/api/admin/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(credentials)}));
+        if(response.status!==200)throw Error('Fresh-worker login failed: '+response.status);
+        const cookie = response.headers.get('set-cookie').split(';')[0];
+        const current = await session.GET(new Request('http://localhost/api/admin/auth/session',{headers:{cookie}}));
+        if(current.status!==200)throw Error('Fresh-worker session failed');
+        const data = await current.json();
+        if(JSON.stringify(data.account.permissions)!=='["consign_product_queries"]')throw Error('Permissions changed');
+        console.log('Fresh worker accepted saved credentials and retained assigned permissions.');
+      })().catch(error=>{console.error(error.message);process.exitCode=1}).finally(async()=>{await require(sourceRoot+'/src/lib/db.ts').getPool().end()});
+    `;
+    const worker = spawnSync(process.execPath, ['-e', workerSource], {
+      cwd: temp, env: process.env, input: JSON.stringify({ email: multi.email, password: 'Fresh-Worker-Password9!' }), encoding: 'utf8', timeout: 30_000,
+    });
+    assert.equal(worker.status, 0, worker.stderr || worker.stdout);
+    console.log(worker.stdout.trim());
+
+    // An optional backup write failure cannot turn committed credentials into a failed save.
+    const rename = fs.renameSync;
+    fs.renameSync = () => { throw new Error('Simulated backup volume failure'); };
+    const backupFailure = await accounts.createAdminAccount('backup-test@example.test', password, ['support']);
+    assert.ok(await accounts.updateAdminPassword(backupFailure.id, 'Backup-Test-Reset9!'));
+    fs.renameSync = rename;
+    assert.equal((await login.POST(request('/api/admin/auth/login', 'POST', '', { email: backupFailure.email, password: 'Backup-Test-Reset9!' }))).status, 200);
+    console.log('Exact passwords, email normalization, concurrent edits, stale sessions and backup failures passed.');
+
+    // The default PostgreSQL connection must not fall back to a different password
+    // record just because DATABASE_URL was omitted from the environment.
+    const configuredUrl = process.env.DATABASE_URL;
+    const liveQuery = db.dbQuery;
+    await accounts.getAdminAccounts(); // Populate the backup before simulating an outage.
+    delete process.env.DATABASE_URL;
+    db.dbQuery = async () => null;
+    let rejectedReset = false;
+    try { await accounts.updateAdminPassword(created.id, 'Unsaved-Reset-Password9!'); }
+    catch { rejectedReset = true; }
+    db.dbQuery = liveQuery;
+    process.env.DATABASE_URL = configuredUrl;
+    assert.ok(rejectedReset, 'A database outage must not report a disk-only password reset as saved');
+
+    for (const omitUrl of [false, true]) {
+      if (omitUrl) delete process.env.DATABASE_URL;
+      db.dbQuery = async () => null;
+      assert.equal((await login.POST(request('/api/admin/auth/login', 'POST', '', { email: created.email, password }))).status, 503, 'Storage outages must not be reported as invalid credentials');
+      await assert.rejects(accounts.createAdminAccount('outage@example.test', password), accounts.AdminAccountStorageError);
+      assert.equal(await accounts.getAdminAccountById(created.id), null);
+      db.dbQuery = liveQuery;
+      process.env.DATABASE_URL = configuredUrl;
+    }
+    assert.equal((await login.POST(request('/api/admin/auth/login', 'POST', '', { email: created.email, password }))).status, 200, 'Committed password still works after recovery');
+    assert.equal((await login.POST(request('/api/admin/auth/login', 'POST', '', { email: created.email, password: 'Unsaved-Reset-Password9!' }))).status, 401);
 
     const query = db.dbQuery;
     db.dbQuery = async () => null;

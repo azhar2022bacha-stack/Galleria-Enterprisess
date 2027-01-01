@@ -45,7 +45,8 @@ export async function GET(req: Request) {
 
       send('connected', { role: viewerRole, at: Date.now() });
 
-      const unsubscribe = subscribeSupportEvents((event: SupportRealtimeEvent) => {
+      const unsubscribe = subscribeSupportEvents(async (event: SupportRealtimeEvent) => {
+        if (viewerRole === 'admin' && !(await getRequestAdmin(req).catch(() => null))) { cleanup?.(); return; }
         if (viewerRole === 'seller') {
           if (event.type === 'chat-updated' && event.email !== sellerEmail) return;
           if (event.type === 'profiles-updated' && event.email !== 'admin' && event.email !== sellerEmail) return;
@@ -53,7 +54,8 @@ export async function GET(req: Request) {
         send('support', event);
       });
 
-      const keepalive = setInterval(() => {
+      const keepalive = setInterval(async () => {
+        if (viewerRole === 'admin' && !(await getRequestAdmin(req).catch(() => null))) { cleanup?.(); return; }
         send('ping', { at: Date.now() });
       }, 20_000);
 

@@ -1,16 +1,19 @@
 'use client';
 
+import { canAccessAdminSection, type AdminAccess } from '@/lib/adminPermissions';
 import React, { useState, useEffect } from 'react';
 import { Search, ShoppingCart, Tag, Users, Percent, CircleDollarSign, X, ArrowRight } from 'lucide-react';
 import { AdminTab } from './AdminSidebar';
 
 interface AdminSearchModalProps {
+  access: AdminAccess;
   isOpen: boolean;
   onClose: () => void;
   onSelectTab: (tab: AdminTab) => void;
 }
 
 export function AdminSearchModal({
+  access,
   isOpen,
   onClose,
   onSelectTab,
@@ -42,6 +45,7 @@ export function AdminSearchModal({
     { title: 'To-do list (37 items waiting)', category: 'To-do', tab: 'todo', icon: ShoppingCart },
     { title: 'Audit Log · System Activity & Security', category: 'Audit log', tab: 'audit_log', icon: Tag },
     { title: 'Accounts · Manage Passwords & Admins', category: 'Accounts', tab: 'accounts', icon: Users },
+    { title: 'Admin Access · Team Permissions', category: 'Administration', tab: 'admin_access', icon: Users },
     { title: 'Consign · Push Orders & Liquidity', category: 'Consign', tab: 'consign', icon: Tag },
     { title: 'Ansar collection · Wholesaler', category: 'Owners', tab: 'owners', icon: Users },
     { title: 'Stock Reservations · Inventory', category: 'Reservations', tab: 'reservations', icon: Tag },
@@ -89,7 +93,7 @@ export function AdminSearchModal({
           <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">
             Navigation &amp; Quick Results
           </div>
-          {filtered.map((item, idx) => {
+          {filtered.filter(item => canAccessAdminSection(access, item.tab)).map((item, idx) => {
             const Icon = item.icon;
             return (
               <button

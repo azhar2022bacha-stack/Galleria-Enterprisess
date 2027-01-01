@@ -327,7 +327,7 @@ export function AdminAccountsView({ notify }: AdminAccountsViewProps) {
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700"><UserPlus className="h-5 w-5" /></div>
               <div>
                 <h2 className="text-base font-semibold text-slate-900">Add an administrator</h2>
-                <p className="mt-1 text-xs leading-5 text-slate-500">Create a separate sign-in for a trusted back-office teammate.</p>
+                <p className="mt-1 text-xs leading-5 text-slate-500">Create a separate sign-in for a trusted back-office teammate. New accounts have no sections until you assign them in <a href="/admin?tab=admin_access" className="font-semibold text-blue-700 underline">Admin Access</a>.</p>
               </div>
             </div>
 

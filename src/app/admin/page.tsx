@@ -1,5 +1,6 @@
 'use client';
 
+import { canAccessAdminSection, type AdminAccess } from '@/lib/adminPermissions';
 import { useSectionBadge } from '@/hooks/useSectionBadge';
 import { portalRead } from '@/lib/portalRead';
 import React, { useState, useEffect, useRef } from 'react';
@@ -63,6 +64,7 @@ const AdminManualPaymentView = createPortalView(() => import('@/components/admin
 const AdminStoreExposureView = createPortalView(() => import('@/components/admin/AdminStoreExposureView').then((m) => m.AdminStoreExposureView));
 const AdminConfirmSellerOrdersView = createPortalView(() => import('@/components/admin/AdminConfirmSellerOrdersView').then((m) => m.AdminConfirmSellerOrdersView));
 const AdminAuditLogView = createPortalView(() => import('@/components/admin/AdminAuditLogView').then((m) => m.AdminAuditLogView));
+const AdminAccessView = createPortalView(() => import('@/components/admin/AdminAccessView').then(m => m.AdminAccessView));
 const AdminAccountsView = createPortalView(() => import('@/components/admin/AdminAccountsView').then((m) => m.AdminAccountsView));
 const AdminConsignView = createPortalView(() => import('@/components/admin/AdminConsignView').then((m) => m.AdminConsignView));
 const AdminOwnersView = createPortalView(() => import('@/components/admin/AdminOwnersView').then((m) => m.AdminOwnersView));
@@ -118,6 +120,7 @@ const ADMIN_PANEL_BY_TAB: Record<AdminTab, { preload: () => Promise<unknown> }> 
   suspend_account: AdminSuspendAccountView,
   audit_log: AdminAuditLogView,
   accounts: AdminAccountsView,
+  admin_access: AdminAccessView,
   consign: AdminConsignView,
   consign_product_queries: AdminConsignView,
   owners: AdminOwnersView,
@@ -160,8 +163,18 @@ export default function AdminPage() {
   const [sessionAttempt, setSessionAttempt] = useState(0);
   const [authVerified, setAuthVerified] = useState(false);
   const [currentAdminEmail, setCurrentAdminEmail] = useState('');
-  const [activeTab, setActiveTab] = useState<AdminTab>('orders');
-  const [settingsSubTab, setSettingsSubTab] = useState<SettingsSubTab>('store');
+  const [access, setAccess] = useState<AdminAccess>({ isRoot: false, permissions: [] });
+  const accessKey = JSON.stringify(access);
+  const can = (section: string) => canAccessAdminSection(access, section);
+  const [requestedTab, setRequestedTab] = useState<AdminTab>('orders');
+  const [requestedSubTab, setRequestedSubTab] = useState<SettingsSubTab>('store');
+  const allowedTabs = (Object.keys(ADMIN_PANEL_BY_TAB) as AdminTab[]).filter(tab => can(tab));
+  const activeTab = can(requestedTab) ? requestedTab : allowedTabs[0] || 'orders';
+  const settingsSubTab = can('settings:' + requestedSubTab) ? requestedSubTab
+    : (access.permissions?.find(key => key.startsWith('settings:'))?.slice(9) || 'store') as SettingsSubTab;
+  const setActiveTab = (tab: AdminTab) => { if (can(tab)) setRequestedTab(tab); };
+  const setSettingsSubTab = (sub: SettingsSubTab) => { if (can('settings:' + sub)) setRequestedSubTab(sub); };
+
   const [rechargeInitialStatus, setRechargeInitialStatus] = useState<'All' | 'Pending' | 'Confirmed'>('Pending');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -224,6 +237,8 @@ export default function AdminPage() {
         if (!response.ok || !data.success) throw new Error('Admin session expired. Please sign in again.');
         if (!cancelled) {
           setCurrentAdminEmail(String(data.account?.email || ''));
+          const nextAccess = { isRoot: data.account?.isRoot === true, permissions: data.account?.permissions || [] };
+          setAccess(previous => JSON.stringify(previous) === JSON.stringify(nextAccess) ? previous : nextAccess);
           const { id, lastLogin } = data.account || {};
           setSupportPreviewOwner(id && lastLogin ? JSON.stringify([id, lastLogin]) : '');
           setSessionError(false);
@@ -270,15 +285,15 @@ export default function AdminPage() {
       const params = new URLSearchParams(window.location.search);
       const tab = params.get('tab') as AdminTab;
       const sub = params.get('sub') as SettingsSubTab;
-      if (tab && Object.hasOwn(ADMIN_PANEL_BY_TAB, tab)) setActiveTab(tab);
-      if (sub) setSettingsSubTab(sub);
+      if (tab && Object.hasOwn(ADMIN_PANEL_BY_TAB, tab)) setRequestedTab(tab);
+      if (sub) setRequestedSubTab(sub);
     }
     setIsMounted(true);
   }, []);
 
   // Update URL parameters when tab changes (guarded by isMounted to prevent race conditions on reload)
   useEffect(() => {
-    if (!isMounted || typeof window === 'undefined') return;
+    if (!isMounted || !authVerified || typeof window === 'undefined') return;
     const url = new URL(window.location.href);
     let changed = false;
     if (url.searchParams.get('tab') !== activeTab) {
@@ -299,7 +314,7 @@ export default function AdminPage() {
     if (changed) {
       window.history.replaceState({}, '', url.toString());
     }
-  }, [activeTab, settingsSubTab, isMounted]);
+  }, [activeTab, settingsSubTab, isMounted, authVerified]);
 
   // Global hotkey: Cmd+K / Ctrl+K
   useEffect(() => {
@@ -314,12 +329,12 @@ export default function AdminPage() {
   }, []);
 
   useEffect(() => {
-    if (authVerified) return watchAdminPaymentChanges();
-  }, [authVerified]);
+    if (authVerified && can('todo')) return watchAdminPaymentChanges();
+  }, [authVerified, accessKey]);
 
   // Keep To-do totals connected to the current saved records.
   useEffect(() => {
-    if (!authVerified) return;
+    if (!authVerified || !can('todo')) return;
     let cancelled = false;
     let requestInFlight = false;
     let refreshRequested = false;
@@ -366,7 +381,7 @@ export default function AdminPage() {
       window.removeEventListener('galleria:seller-orders-changed', scheduleCounts);
       document.removeEventListener('visibilitychange', scheduleCounts);
     };
-  }, [authVerified]);
+  }, [authVerified, accessKey]);
 
   const notify = React.useCallback((msg: string) => {
     setToastMessage(msg);
@@ -377,7 +392,7 @@ export default function AdminPage() {
 
   const viewingSellerConfirmations = activeTab === 'confirm_order_by_seller';
   useEffect(() => {
-    if (!authVerified) return;
+    if (!authVerified || !can('confirm_order_by_seller')) return;
     const controller = new AbortController();
     let requestInFlight = false;
     const refreshSellerConfirmations = async () => {
@@ -425,7 +440,7 @@ export default function AdminPage() {
       window.removeEventListener('galleria:seller-orders-changed', refreshSellerConfirmations);
       document.removeEventListener('visibilitychange', refreshSellerConfirmations);
     };
-  }, [authVerified, viewingSellerConfirmations]);
+  }, [authVerified, viewingSellerConfirmations, accessKey]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -433,6 +448,7 @@ export default function AdminPage() {
   }, [activeTab, settingsSubTab]);
 
   const selectTab = (tab: AdminTab) => {
+    if (!can(tab)) return;
     prefetchAdminTab(tab);
     if (tab === 'recharges') setRechargeInitialStatus('Pending');
     setActiveTab(tab);
@@ -440,6 +456,7 @@ export default function AdminPage() {
 
   const getTabTitle = (tab: AdminTab): string => {
     switch (tab) {
+      case 'admin_access': return 'Admin Access';
       case 'orders':
         return 'Orders';
       case 'drafts':
@@ -583,6 +600,8 @@ export default function AdminPage() {
     );
   }
 
+  if (!allowedTabs.length) return <div className="min-h-screen flex items-center justify-center bg-gray-50 p-6"><section className="max-w-md rounded-xl border bg-white p-8 text-center"><h1 className="text-xl font-semibold">No sections assigned</h1><p className="mt-3 text-sm text-gray-600">Ask the owner to select your sections in Admin Access. This page will update when access is granted.</p><button className="mt-5 rounded-lg border px-4 py-2" onClick={() => { void fetch('/api/admin/auth/session', { method: 'DELETE' }).finally(() => router.replace('/admin/login')); }}>Sign out</button></section></div>;
+
   return (
     <div data-admin-layout className="min-h-screen bg-[#f9fafb] flex text-gray-900 font-sans selection:bg-[#e11d48] selection:text-white">
       {/* Toast Notification */}
@@ -597,6 +616,7 @@ export default function AdminPage() {
 
       {/* Sidebar */}
       <AdminSidebar
+        access={access}
         activeTab={activeTab}
         onSelectTab={(tab) => {
           selectTab(tab);
@@ -608,12 +628,12 @@ export default function AdminPage() {
         sellerConfirmedOrdersCount={sellerConfirmedUnreadCount}
         settingsSubTab={settingsSubTab}
         onSelectSettingsSubTab={(sub) => {
+          if (!can('settings:' + sub)) return;
           setSettingsSubTab(sub);
           notify(`Settings: ${sub.replace('_', ' ')}`);
         }}
         onBackToMain={() => {
-          setActiveTab('orders');
-          notify('Returned to Orders');
+          setRequestedTab(allowedTabs.find(tab => tab !== 'admin_settings') || allowedTabs[0]);
         }}
       />
 
@@ -622,7 +642,7 @@ export default function AdminPage() {
         {/* Top Header */}
         <AdminHeader
           title={getTabTitle(activeTab)}
-          onOpenNotifications={() => setActiveTab('todo')}
+          onOpenNotifications={can('todo') ? () => setActiveTab('todo') : undefined}
           waitingCount={waitingCount}
           activeTab={activeTab}
           settingsSubTab={settingsSubTab}
@@ -700,11 +720,15 @@ export default function AdminPage() {
             <AdminManualPaymentView />
           ) : activeTab === 'audit_log' ? (
             <AdminAuditLogView notify={notify} />
+          ) : activeTab === 'admin_access' ? (
+            <AdminAccessView />
           ) : activeTab === 'accounts' ? (
             <AdminAccountsView notify={notify} />
           ) : activeTab === 'consign' || activeTab === 'consign_product_queries' ? (
             <AdminConsignView
-              key={currentAdminEmail}
+              key={currentAdminEmail + accessKey}
+              allowConsign={can('consign')}
+              allowQueries={can('consign_product_queries')}
               adminEmail={currentAdminEmail}
               notify={notify}
               initialTab={activeTab === 'consign_product_queries' ? 'product_queries' : 'consign'}
@@ -776,6 +800,7 @@ export default function AdminPage() {
 
       {/* Command Palette / Search Modal */}
       {isSearchOpen && <AdminSearchModal
+        access={access}
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
         onSelectTab={selectTab}

@@ -1,5 +1,6 @@
 'use client';
 
+import { canAccessAdminSection, type AdminAccess } from '@/lib/adminPermissions';
 import { portalRead } from '@/lib/portalRead';
 import React, { useEffect, useState } from 'react';
 import { useDismissMenusOnOutsideClick } from '@/hooks/useDismissMenusOnOutsideClick';
@@ -55,6 +56,7 @@ export type AdminTab =
   | 'suspend_account'
   | 'audit_log'
   | 'accounts'
+  | 'admin_access'
   | 'consign'
   | 'consign_product_queries'
   | 'owners'
@@ -100,6 +102,7 @@ export type SettingsSubTab =
   | 'workflows';
 
 interface AdminSidebarProps {
+  access: AdminAccess;
   accountEmail: string;
   activeTab: AdminTab;
   onSelectTab: (tab: AdminTab) => void;
@@ -127,6 +130,7 @@ function ExtensionGridIcon({ className = 'w-3.5 h-3.5' }: { className?: string }
 }
 
 export function AdminSidebar({
+  access,
   accountEmail,
   activeTab,
   onSelectTab,
@@ -138,8 +142,9 @@ export function AdminSidebar({
   onSelectSettingsSubTab,
   onBackToMain,
 }: AdminSidebarProps) {
-  const supportCount = useSupportBadgeCount(true, accountEmail, activeTab === 'support');
-  const disputeCount = useDisputeBadgeCount('admin', accountEmail, activeTab === 'disputes');
+  const can = (section: string) => canAccessAdminSection(access, section);
+  const supportCount = useSupportBadgeCount(true, can('support') ? accountEmail : '', activeTab === 'support');
+  const disputeCount = useDisputeBadgeCount('admin', can('disputes') ? accountEmail : '', activeTab === 'disputes');
   const badges: Partial<Record<AdminTab, number>> = {
     support: supportCount,
     disputes: disputeCount,
@@ -174,7 +179,7 @@ export function AdminSidebar({
       const name = (event as CustomEvent<{ name?: string }>).detail?.name;
       if (typeof name === 'string' && name.trim()) setStoreDisplayName(getAdminStoreDisplayName(name));
     };
-    void loadStoreName();
+    if (can('settings:store')) void loadStoreName();
     window.addEventListener('galleria:store-settings-changed', handleStoreSettingsChanged);
     return () => {
       mounted = false;
@@ -224,6 +229,7 @@ export function AdminSidebar({
     { id: 'audit_log', label: 'Audit log', iconType: 'grid' },
     { id: 'accounts', label: 'Accounts', iconType: 'grid' },
     { id: 'consign', label: 'Consign', iconType: 'shield' },
+    { id: 'admin_access', label: 'Admin Access', iconType: 'shield' },
     { id: 'consign_product_queries', label: 'Product Queries', iconType: 'grid' },
     { id: 'owners', label: 'Owners', iconType: 'grid' },
     { id: 'support', label: 'Support', iconType: 'grid' },
@@ -320,7 +326,7 @@ export function AdminSidebar({
 
               {isGeneralOpen && (
                 <div className="space-y-0.5 mt-0.5">
-                  {generalSettingsItems.map((item) => {
+                  {generalSettingsItems.filter(item => can('settings:' + item.id)).map((item) => {
                     const isSelected = settingsSubTab === item.id;
                     return (
                       <button
@@ -363,7 +369,7 @@ export function AdminSidebar({
 
               {isDeveloperOpen && (
                 <div className="space-y-0.5 mt-0.5">
-                  {developerSettingsItems.map((item) => {
+                  {developerSettingsItems.filter(item => can('settings:' + item.id)).map((item) => {
                     const isSelected = settingsSubTab === item.id;
                     return (
                       <button
@@ -432,7 +438,7 @@ export function AdminSidebar({
           {/* Quick Dropdown Menu */}
           {isMenuOpen && (
             <div className="absolute top-12 right-3 z-50 w-48 bg-white border border-gray-200 rounded-xl shadow-lg py-1.5 text-xs animate-fadeIn">
-              <button
+              {can('admin_settings') && (<button
                 data-prefetch-tab="admin_settings"
                 onClick={() => {
                   setIsMenuOpen(false);
@@ -443,7 +449,7 @@ export function AdminSidebar({
               >
                 <Settings className="w-3.5 h-3.5 text-gray-500" />
                 <span>Store Settings</span>
-              </button>
+              </button>)}
               <Link
                 href="/seller/dashboard"
                 className="flex items-center gap-2 px-3 py-2 text-gray-700 hover:bg-gray-50"
@@ -485,7 +491,7 @@ export function AdminSidebar({
         <nav className="px-2 space-y-0.5 text-xs">
           {/* Orders + Drafts */}
           <div>
-            <button
+            {can('orders') && (<button
               data-prefetch-tab="orders"
               onClick={() => onSelectTab('orders')}
               className={`w-full flex items-center justify-between px-2 py-1 rounded-md font-medium transition-colors ${
@@ -498,10 +504,10 @@ export function AdminSidebar({
                 <ShoppingCart className="w-3.5 h-3.5 text-gray-500" />
                 <span className="text-[12px]">Orders</span>
               </div>
-            </button>
+            </button>)}
 
             {/* Indented Sub-item: Drafts */}
-            <button
+            {can('drafts') && (<button
               data-prefetch-tab="drafts"
               onClick={() => onSelectTab('drafts')}
               className={`w-full flex items-center pl-7 py-0.5 rounded-md text-[11.5px] transition-colors ${
@@ -511,12 +517,12 @@ export function AdminSidebar({
               }`}
             >
               Drafts
-            </button>
+            </button>)}
           </div>
 
           {/* Products + Collections + Categories */}
           <div>
-            <button
+            {can('products') && (<button
               data-prefetch-tab="products"
               onClick={() => {
                 onSelectTab('products');
@@ -532,7 +538,7 @@ export function AdminSidebar({
                 <Tag className="w-3.5 h-3.5 text-gray-700 stroke-[1.8]" />
                 <span className="text-[12px]">Products</span>
               </div>
-            </button>
+            </button>)}
 
             {/* Sub-nav: Collections & Categories (strictly matching screenshot) */}
             {(isProductsExpanded ||
@@ -542,7 +548,7 @@ export function AdminSidebar({
               activeTab === 'collections' ||
               activeTab === 'categories') && (
               <div className="mt-0.5 space-y-0.5">
-                <button
+                {can('collections') && (<button
                   data-prefetch-tab="collections"
                   onClick={() => onSelectTab('collections')}
                   className={`w-full flex items-center pl-8 py-1 rounded-md text-[11.5px] transition-colors ${
@@ -552,8 +558,8 @@ export function AdminSidebar({
                   }`}
                 >
                   Collections
-                </button>
-                <button
+                </button>)}
+                {can('categories') && (<button
                   data-prefetch-tab="categories"
                   onClick={() => onSelectTab('categories')}
                   className={`w-full flex items-center pl-8 py-1 rounded-md text-[11.5px] transition-colors ${
@@ -563,8 +569,8 @@ export function AdminSidebar({
                   }`}
                 >
                   Categories
-                </button>
-                <button
+                </button>)}
+                {can('product_feed') && (<button
                   data-prefetch-tab="product_feed"
                   onClick={() => onSelectTab('product_feed')}
                   className={`w-full flex items-center pl-8 py-1 rounded-md text-[11.5px] transition-colors ${
@@ -574,8 +580,8 @@ export function AdminSidebar({
                   }`}
                 >
                   Product Feed
-                </button>
-                <button
+                </button>)}
+                {can('storehouse_catalog') && (<button
                   data-prefetch-tab="storehouse_catalog"
                   onClick={() => onSelectTab('storehouse_catalog')}
                   className={`w-full flex items-center pl-8 py-1 rounded-md text-[11.5px] transition-colors ${
@@ -585,14 +591,14 @@ export function AdminSidebar({
                   }`}
                 >
                   Storehouse Catalog
-                </button>
+                </button>)}
               </div>
             )}
           </div>
 
           {/* Inventory + Reservations */}
           <div>
-            <button
+            {can('inventory') && (<button
               data-prefetch-tab="inventory"
               onClick={() => {
                 onSelectTab('inventory');
@@ -608,14 +614,14 @@ export function AdminSidebar({
                 <Archive className="w-3.5 h-3.5 text-gray-700 stroke-[1.8]" />
                 <span className="text-[12px]">Inventory</span>
               </div>
-            </button>
+            </button>)}
 
             {/* Sub-nav: Reservations */}
             {(isInventoryExpanded ||
               activeTab === 'inventory' ||
               activeTab === 'reservations') && (
               <div className="mt-0.5 space-y-0.5">
-                <button
+                {can('reservations') && (<button
                   data-prefetch-tab="reservations"
                   onClick={() => onSelectTab('reservations')}
                   className={`w-full flex items-center pl-8 py-1 rounded-md text-[11.5px] transition-colors ${
@@ -625,14 +631,14 @@ export function AdminSidebar({
                   }`}
                 >
                   Reservations
-                </button>
+                </button>)}
               </div>
             )}
           </div>
 
           {/* Customers + Customer Groups */}
           <div>
-            <button
+            {can('customers') && (<button
               data-prefetch-tab="customers"
               onClick={() => {
                 onSelectTab('customers');
@@ -648,14 +654,14 @@ export function AdminSidebar({
                 <Users className="w-3.5 h-3.5 text-gray-700 stroke-[1.8]" />
                 <span className="text-[12px]">Customers</span>
               </div>
-            </button>
+            </button>)}
 
             {/* Sub-nav: Customer Groups */}
             {(isCustomersExpanded ||
               activeTab === 'customers' ||
               activeTab === 'customer_groups') && (
               <div className="mt-0.5 space-y-0.5">
-                <button
+                {can('customer_groups') && (<button
                   data-prefetch-tab="customer_groups"
                   onClick={() => onSelectTab('customer_groups')}
                   className={`w-full flex items-center pl-8 py-1 rounded-md text-[11.5px] transition-colors ${
@@ -665,14 +671,14 @@ export function AdminSidebar({
                   }`}
                 >
                   Customer Groups
-                </button>
+                </button>)}
               </div>
             )}
           </div>
 
           {/* Promotions + Campaigns */}
           <div>
-            <button
+            {can('promotions') && (<button
               data-prefetch-tab="promotions"
               onClick={() => {
                 onSelectTab('promotions');
@@ -688,14 +694,14 @@ export function AdminSidebar({
                 <Percent className="w-3.5 h-3.5 text-gray-700 stroke-[1.8]" />
                 <span className="text-[12px]">Promotions</span>
               </div>
-            </button>
+            </button>)}
 
             {/* Sub-nav: Campaigns */}
             {(isPromotionsExpanded ||
               activeTab === 'promotions' ||
               activeTab === 'campaigns') && (
               <div className="mt-0.5 space-y-0.5">
-                <button
+                {can('campaigns') && (<button
                   data-prefetch-tab="campaigns"
                   onClick={() => onSelectTab('campaigns')}
                   className={`w-full flex items-center pl-8 py-1 rounded-md text-[11.5px] transition-colors ${
@@ -705,13 +711,13 @@ export function AdminSidebar({
                   }`}
                 >
                   Campaigns
-                </button>
+                </button>)}
               </div>
             )}
           </div>
 
           {/* Price Lists */}
-          <button
+          {can('price_lists') && (<button
             data-prefetch-tab="price_lists"
             onClick={() => onSelectTab('price_lists')}
             className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg font-medium transition-colors ${
@@ -724,8 +730,8 @@ export function AdminSidebar({
               <CircleDollarSign className="w-3.5 h-3.5 text-gray-700 stroke-[1.8]" />
               <span className="text-[12px]">Price Lists</span>
             </div>
-          </button>
-          <button
+          </button>)}
+          {can('product_update') && (<button
             data-prefetch-tab="product_update"
             onClick={() => onSelectTab('product_update')}
             className={`w-full flex items-center pl-8 py-1 rounded-md text-[11.5px] transition-colors ${
@@ -735,8 +741,8 @@ export function AdminSidebar({
             }`}
           >
             Product Update
-          </button>
-          <button
+          </button>)}
+          {can('store_categories') && (<button
             data-prefetch-tab="store_categories"
             onClick={() => onSelectTab('store_categories')}
             className={`w-full flex items-center pl-8 py-1 rounded-md text-[11.5px] transition-colors ${
@@ -746,8 +752,8 @@ export function AdminSidebar({
             }`}
           >
             Manage Categories
-          </button>
-          <button
+          </button>)}
+          {can('site_settings') && (<button
             data-prefetch-tab="site_settings"
             onClick={() => onSelectTab('site_settings')}
             className={`w-full flex items-center pl-8 py-1 rounded-md text-[11.5px] transition-colors ${
@@ -757,7 +763,7 @@ export function AdminSidebar({
             }`}
           >
             Website Info Manage
-          </button>
+          </button>)}
 
           {/* ============================================================== */}
           {/* SECTION: EXTENSIONS (COMPACT VERTICAL SPACING)                 */}
@@ -782,7 +788,7 @@ export function AdminSidebar({
 
             {isExtensionsOpen && (
               <div className="space-y-0.5 mt-0.5">
-                {extensionItems.map((item) => {
+                {extensionItems.filter(item => can(item.id)).map((item) => {
                   const isActive = activeTab === item.id;
                   const badge = badges[item.id] || 0;
                   return (
@@ -829,7 +835,7 @@ export function AdminSidebar({
 
       {/* Footer / Quick Portal Switchers */}
       <div className="p-3 border-t border-gray-200 space-y-1 text-xs bg-[#fbfbfc]">
-        <button
+        {can('admin_settings') && (<button
           data-prefetch-tab="admin_settings"
           onClick={() => {
             onSelectTab('admin_settings');
@@ -842,7 +848,7 @@ export function AdminSidebar({
             <span>Settings</span>
           </div>
           <ChevronRight className="w-3.5 h-3.5 text-gray-400" />
-        </button>
+        </button>)}
 
         <Link
           href="/seller/dashboard"

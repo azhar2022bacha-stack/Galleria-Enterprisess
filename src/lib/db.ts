@@ -293,6 +293,10 @@ async function initializeDb(): Promise<boolean> {
           last_login TIMESTAMP WITH TIME ZONE
         );
 
+        ALTER TABLE admin_accounts ADD COLUMN IF NOT EXISTS permissions JSONB NOT NULL DEFAULT '[]'::jsonb;
+        ALTER TABLE admin_accounts ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE admin_accounts ADD COLUMN IF NOT EXISTS display_name TEXT NOT NULL DEFAULT '';
+
         CREATE INDEX IF NOT EXISTS idx_admin_accounts_email ON admin_accounts(LOWER(email));
         CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_accounts_single_root ON admin_accounts(is_root) WHERE is_root = TRUE;
 

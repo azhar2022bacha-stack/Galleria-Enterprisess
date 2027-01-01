@@ -163,10 +163,12 @@ const INITIAL_CONSIGN_ORDERS: ConsignOrder[] = [];
 interface AdminConsignViewProps {
   adminEmail: string;
   notify?: (msg: string) => void;
+  allowConsign?: boolean;
+  allowQueries?: boolean;
   initialTab?: 'consign' | 'seller_tracker' | 'product_queries';
 }
 
-export function AdminConsignView({ adminEmail, notify, initialTab = 'consign' }: AdminConsignViewProps) {
+export function AdminConsignView({ adminEmail, notify, initialTab = 'consign', allowConsign = true, allowQueries = true }: AdminConsignViewProps) {
   const disputeProductCounts = useDisputeProductUnread('admin');
   const workflowId = useRef(`CON-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`).current;
   const [activeConsignTab, setActiveConsignTab] = useState<'consign' | 'seller_tracker' | 'product_queries'>(initialTab);
@@ -1245,7 +1247,7 @@ export function AdminConsignView({ adminEmail, notify, initialTab = 'consign' }:
 
   const consignTabs = (
     <div className="flex items-center gap-1 border-b border-gray-200" role="tablist" aria-label="Consign sections">
-      <button
+      {allowConsign && (<button
         type="button"
         role="tab"
         aria-selected={activeConsignTab === 'consign'}
@@ -1253,8 +1255,8 @@ export function AdminConsignView({ adminEmail, notify, initialTab = 'consign' }:
         className={'border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ' + (activeConsignTab === 'consign' ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-800')}
       >
         Consign
-      </button>
-      <button
+      </button>)}
+      {allowConsign && (<button
         type="button"
         role="tab"
         aria-selected={activeConsignTab === 'seller_tracker'}
@@ -1262,8 +1264,8 @@ export function AdminConsignView({ adminEmail, notify, initialTab = 'consign' }:
         className={'border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ' + (activeConsignTab === 'seller_tracker' ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-800')}
       >
         Seller Tracker
-      </button>
-      <button
+      </button>)}
+      {allowQueries && (<button
         type="button"
         role="tab"
         aria-selected={activeConsignTab === 'product_queries'}
@@ -1271,7 +1273,7 @@ export function AdminConsignView({ adminEmail, notify, initialTab = 'consign' }:
         className={'border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ' + (activeConsignTab === 'product_queries' ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-800')}
       >
         Product Queries
-      </button>
+      </button>)}
     </div>
   );
 

@@ -264,6 +264,9 @@ function describeApiAction(pathname: string, method: string, body: unknown): Pic
     if (data.action === 'change-password') {
       return { actionText: `Changed the password for ${accountEmail || 'the signed-in admin'}`, details: 'The password was changed after the current password was verified.', category: 'Sensitive', targetId: accountEmail };
     }
+    if (data.action === 'permissions' || data.action === 'reset-password') {
+      return { actionText: data.action === 'permissions' ? 'Updated administrator permissions' : 'Reset administrator password', details: 'Changed delegated administrator access.', category: 'Sensitive', targetId: String(data.id || '') };
+    }
     const nextStatus = String(data.status || 'updated');
     return { actionText: `${nextStatus === 'Suspended' ? 'Suspended' : 'Reactivated'} admin account${accountEmail ? ` for ${accountEmail}` : ''}`, details: 'Updated the administrator sign-in access.', category: 'Sensitive', targetId: String(data.id || accountEmail) };
   }

@@ -1,3 +1,4 @@
+import { canAccessAdminSection } from '@/lib/adminPermissions';
 import { NextResponse } from 'next/server';
 import { createSellerNotificationServer } from '@/lib/sellerNotificationsServer';
 import { getRequestAdmin } from '@/lib/adminSession';
@@ -30,7 +31,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    if (!(await getRequestAdmin(request))) return NextResponse.json({ success: false, error: 'Please sign in to the admin panel.' }, { status: 401 });
+    const admin = await getRequestAdmin(request);
+    if (!admin) return NextResponse.json({ success: false, error: 'Please sign in to the admin panel.' }, { status: 401 });
     const body = await request.json();
     const sellerEmail = String(body.sellerEmail || '').trim().toLowerCase();
     const accountType = body.accountType === 'guarantee' ? 'guarantee' : 'wallet';
@@ -41,6 +43,12 @@ export async function POST(request: Request) {
       : body.eventType === 'withdrawal-refund'
         ? 'withdrawal-refund'
         : 'manual-adjustment';
+    const permitted = eventType === 'commission-payout'
+      ? canAccessAdminSection(admin, 'commission_ledger')
+      : eventType === 'withdrawal-refund'
+        ? canAccessAdminSection(admin, 'withdrawals') || canAccessAdminSection(admin, 'admin_withdrawals')
+        : canAccessAdminSection(admin, 'update_amount') || canAccessAdminSection(admin, 'owners');
+    if (!permitted) return NextResponse.json({ error: 'This action is outside your assigned sections.' }, { status: 403 });
     const dedupeKey = String(body.dedupeKey || '').slice(0, 200) || undefined;
 
     if (!sellerEmail || !Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 10000000) {

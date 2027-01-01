@@ -1,3 +1,4 @@
+import { canAccessAdminRequest } from '@/lib/adminPermissions';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { getAdminAccountById, type AdminAccountRecord } from '@/lib/adminAccountsServer';
 
@@ -7,6 +8,7 @@ export const ADMIN_SESSION_MAX_AGE = 60 * 60 * 8;
 export interface AdminSessionPayload {
   sub: string;
   exp: number;
+  version?: number;
 }
 
 function sessionSecret(): string {
@@ -24,6 +26,7 @@ function signature(payload: string): string {
 export function createAdminSessionToken(account: AdminAccountRecord): string {
   const payload: AdminSessionPayload = {
     sub: account.id,
+    version: account.sessionVersion ?? 0,
     exp: Math.floor(Date.now() / 1000) + ADMIN_SESSION_MAX_AGE,
   };
   const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
@@ -57,6 +60,7 @@ export async function getRequestAdmin(request: Request): Promise<AdminAccountRec
   const payload = verifyAdminSessionToken(token);
   if (!payload) return null;
   const account = await getAdminAccountById(payload.sub);
-  return account?.status === 'Active' ? account : null;
+  if (!account || account.status !== 'Active' || (payload.version ?? 0) !== (account.sessionVersion ?? 0)) return null;
+  return canAccessAdminRequest(account, request) ? account : null;
 }
 

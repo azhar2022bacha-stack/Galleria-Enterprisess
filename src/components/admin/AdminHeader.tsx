@@ -98,7 +98,7 @@ export function AdminHeader({
       <div className="flex items-center gap-3">
         {adminEmail && <span className="hidden max-w-48 truncate text-[11px] text-slate-500 sm:block">{adminEmail}</span>}
         {onSignOut && <button type="button" onClick={onSignOut} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-[11px] font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900" title="Sign out of admin panel"><LogOut className="h-3.5 w-3.5" /><span className="hidden sm:inline">Sign out</span></button>}
-        <button
+        {onOpenNotifications && <button
           onClick={onOpenNotifications}
           className="relative p-1.5 rounded-lg text-gray-500 hover:text-gray-800 hover:bg-gray-100 transition-colors"
           title="Notifications"
@@ -107,7 +107,7 @@ export function AdminHeader({
           {waitingCount > 0 && activeTab !== 'admin_settings' && title !== 'Draft Orders' && (
             <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#ef4444]"></span>
           )}
-        </button>
+        </button>}
       </div>
     </header>
   );
